@@ -9,6 +9,7 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.media.ExifInterface
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -67,6 +68,28 @@ data class PhotoEditParams(
 
 object PhotoEditorEngine {
 
+    internal fun mapFitTapToImageFraction(
+        tapX: Float,
+        tapY: Float,
+        containerW: Float,
+        containerH: Float,
+        imageW: Int,
+        imageH: Int
+    ): Pair<Float, Float>? {
+        if (containerW <= 0f || containerH <= 0f || imageW <= 0 || imageH <= 0) return null
+        val scale = min(containerW / imageW.toFloat(), containerH / imageH.toFloat())
+        val renderedW = imageW * scale
+        val renderedH = imageH * scale
+        val left = (containerW - renderedW) * 0.5f
+        val top = (containerH - renderedH) * 0.5f
+        if (tapX < left || tapX > left + renderedW || tapY < top || tapY > top + renderedH) {
+            return null
+        }
+        val xf = ((tapX - left) / renderedW).coerceIn(0f, 1f)
+        val yf = ((tapY - top) / renderedH).coerceIn(0f, 1f)
+        return xf to yf
+    }
+
     suspend fun loadSampledBitmap(
         context: Context,
         uri: Uri,
@@ -91,21 +114,56 @@ object PhotoEditorEngine {
                 BitmapFactory.decodeStream(it, null, decodeOpts)
             } ?: return@runCatching null
 
-            val maxSide = max(decoded.width, decoded.height)
+            val orientation = context.contentResolver.openInputStream(uri)?.use {
+                runCatching {
+                    ExifInterface(it).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+            } ?: ExifInterface.ORIENTATION_NORMAL
+
+            val oriented = applyExifOrientation(decoded, orientation)
+            if (oriented !== decoded) decoded.recycle()
+
+            val maxSide = max(oriented.width, oriented.height)
             if (maxSide > maxDimension) {
                 val scale = maxDimension.toFloat() / maxSide.toFloat()
                 val scaled = Bitmap.createScaledBitmap(
-                    decoded,
-                    (decoded.width * scale).roundToInt().coerceAtLeast(1),
-                    (decoded.height * scale).roundToInt().coerceAtLeast(1),
+                    oriented,
+                    (oriented.width * scale).roundToInt().coerceAtLeast(1),
+                    (oriented.height * scale).roundToInt().coerceAtLeast(1),
                     true
                 )
-                if (scaled != decoded) decoded.recycle()
+                if (scaled !== oriented) oriented.recycle()
                 scaled
             } else {
-                decoded
+                oriented
             }
         }.getOrNull()
+    }
+
+    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.setRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.setRotate(-90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+            else -> return bitmap
+        }
+        return runCatching {
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        }.getOrDefault(bitmap)
     }
 
     suspend fun renderEditedBitmap(
@@ -116,33 +174,46 @@ object PhotoEditorEngine {
 
         if (params.cleanupPatches.isNotEmpty()) {
             val patched = applyCleanupPatches(working, params.cleanupPatches)
-            if (patched != working && working != source) working.recycle()
+            if (patched !== working && working !== source) working.recycle()
             working = patched
         }
 
         if (params.autoLightingBalance) {
             val balanced = applyAutoLightingBalance(working)
-            if (balanced != working && working != source) working.recycle()
+            if (balanced !== working && working !== source) working.recycle()
             working = balanced
         }
 
-        val colorGraded = applyColorAndFilter(working, params)
-        if (colorGraded != working && working != source) working.recycle()
-        working = colorGraded
+        if (hasColorAdjustments(params)) {
+            val colorGraded = applyColorAndFilter(working, params)
+            if (colorGraded !== working && working !== source) working.recycle()
+            working = colorGraded
+        }
 
         if (params.denoise > 0.02f) {
             val denoised = applyDenoiseFilter(working, params.denoise)
-            if (denoised != working && working != source) working.recycle()
+            if (denoised !== working && working !== source) working.recycle()
             working = denoised
         }
 
         if (params.sharpness > 0.02f) {
             val sharpened = applySharpenFilter(working, params.sharpness)
-            if (sharpened != working && working != source) working.recycle()
+            if (sharpened !== working && working !== source) working.recycle()
             working = sharpened
         }
 
-        working
+        if (working === source) {
+            source.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            working
+        }
+    }
+
+    private fun hasColorAdjustments(params: PhotoEditParams): Boolean {
+        return params.filterPreset != PhotoFilterPreset.NATURAL ||
+            abs(params.contrast) > 0.01f ||
+            abs(params.brightness) > 0.01f ||
+            abs(params.saturation) > 0.01f
     }
 
     suspend fun saveBitmapToGallery(
@@ -196,7 +267,7 @@ object PhotoEditorEngine {
         val transformed = if (params.flipHorizontal || params.rotationDegrees != 0) {
             Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
         } else {
-            source.copy(Bitmap.Config.ARGB_8888, false)
+            source
         }
 
         val targetRatio = params.cropAspect.ratio ?: return transformed

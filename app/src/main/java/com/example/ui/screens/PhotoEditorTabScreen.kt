@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.photo.PhotoCropAspect
+import com.example.photo.PhotoEditorEngine
 import com.example.photo.PhotoFilterPreset
 import com.example.ui.components.StudioHairlineDivider
 import com.example.ui.components.rememberTactileInteraction
@@ -230,12 +231,19 @@ fun PhotoEditorTabScreen(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(state.activeTab) {
+                    .pointerInput(state.activeTab, bmp.width, bmp.height) {
                         if (state.activeTab == PhotoToolTab.CLEANUP) {
                             detectTapGestures { offset ->
-                                val xf = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                val yf = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
-                                onAddCleanupPatch(xf, yf)
+                                PhotoEditorEngine.mapFitTapToImageFraction(
+                                    tapX = offset.x,
+                                    tapY = offset.y,
+                                    containerW = size.width.toFloat(),
+                                    containerH = size.height.toFloat(),
+                                    imageW = bmp.width,
+                                    imageH = bmp.height
+                                )?.let { (xf, yf) ->
+                                    onAddCleanupPatch(xf, yf)
+                                }
                             }
                         }
                     }
@@ -452,7 +460,7 @@ fun PhotoEditorTabScreen(
                                 OutlinedButton(
                                     onClick = onUndoCleanupPatch,
                                     enabled = state.params.cleanupPatches.isNotEmpty(),
-                                    modifier = Modifier.weight(1f).height(46.dp)
+                                    modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -518,8 +526,6 @@ fun PhotoEditorTabScreen(
         }
     }
 }
-
-private fun androidx.compose.material3.ColorScheme.surfaceElevatedOrDefault(fallback: Color): Color = fallback
 
 @Composable
 private fun PhotoSlider(

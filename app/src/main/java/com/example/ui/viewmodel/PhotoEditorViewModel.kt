@@ -43,9 +43,11 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
     val uiState: StateFlow<PhotoEditorUiState> = _uiState.asStateFlow()
 
     private var basePreviewBitmap: Bitmap? = null
+    private var fastScrubBitmap: Bitmap? = null
     private var renderJob: Job? = null
 
     fun loadPhoto(uri: Uri) {
+        renderJob?.cancel()
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -64,7 +66,20 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
                 }
                 return@launch
             }
+            val maxSide = maxOf(sampled.width, sampled.height)
+            val scrub = if (maxSide > 640) {
+                val scale = 640f / maxSide.toFloat()
+                Bitmap.createScaledBitmap(
+                    sampled,
+                    (sampled.width * scale).toInt().coerceAtLeast(1),
+                    (sampled.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                sampled
+            }
             basePreviewBitmap = sampled
+            fastScrubBitmap = scrub
             renderPreview(PhotoEditParams(), immediate = true)
         }
     }
@@ -185,13 +200,31 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun renderPreview(params: PhotoEditParams, immediate: Boolean) {
-        val base = basePreviewBitmap ?: return
+        val fullBase = basePreviewBitmap ?: return
+        val scrubBase = fastScrubBitmap ?: fullBase
         renderJob?.cancel()
         renderJob = viewModelScope.launch {
-            if (!immediate) delay(70L)
-            _uiState.update { it.copy(isProcessing = true) }
-            val rendered = PhotoEditorEngine.renderEditedBitmap(base, params)
-            _uiState.update { it.copy(previewBitmap = rendered, isProcessing = false) }
+            if (!immediate && scrubBase !== fullBase) {
+                delay(45L)
+                _uiState.update { it.copy(isProcessing = true) }
+                val quickRendered = PhotoEditorEngine.renderEditedBitmap(scrubBase, params)
+                _uiState.update { it.copy(previewBitmap = quickRendered) }
+                delay(180L)
+                val crispRendered = PhotoEditorEngine.renderEditedBitmap(fullBase, params)
+                _uiState.update { it.copy(previewBitmap = crispRendered, isProcessing = false) }
+            } else {
+                if (!immediate) delay(60L)
+                _uiState.update { it.copy(isProcessing = true) }
+                val rendered = PhotoEditorEngine.renderEditedBitmap(fullBase, params)
+                _uiState.update { it.copy(previewBitmap = rendered, isProcessing = false) }
+            }
         }
+    }
+
+    override fun onCleared() {
+        renderJob?.cancel()
+        basePreviewBitmap = null
+        fastScrubBitmap = null
+        super.onCleared()
     }
 }

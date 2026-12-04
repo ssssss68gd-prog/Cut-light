@@ -165,25 +165,31 @@ class AiVideoSequencer(
                     }
                 }
             } else {
-                val inputContent = content {
-                    text(promptText)
-                    // Attach up to 4 tiny 160x120 preview frames so Gemini sees visual subjects cleanly under payload limits
-                    clips.take(4).forEachIndexed { idx, clip ->
-                        val thumbFile = clip.thumbPaths.firstOrNull()?.let { File(it) }?.takeIf { it.exists() }
-                        val bmp = thumbFile?.let { BitmapFactory.decodeFile(it.absolutePath) }
-                        if (bmp != null) {
-                            text("Thumbnail for mediaIndex [$idx]:")
-                            image(bmp)
+                val attachedBitmaps = mutableListOf<android.graphics.Bitmap>()
+                try {
+                    val inputContent = content {
+                        text(promptText)
+                        // Attach up to 4 tiny 160x120 preview frames so Gemini sees visual subjects cleanly under payload limits
+                        clips.take(4).forEachIndexed { idx, clip ->
+                            val thumbFile = clip.thumbPaths.firstOrNull()?.let { File(it) }?.takeIf { it.exists() }
+                            val bmp = thumbFile?.let { BitmapFactory.decodeFile(it.absolutePath) }
+                            if (bmp != null) {
+                                attachedBitmaps.add(bmp)
+                                text("Thumbnail for mediaIndex [$idx]:")
+                                image(bmp)
+                            }
                         }
                     }
-                }
-                rawJson = runWithFallback { model ->
-                    val buffer = StringBuilder()
-                    model.generateContentStream(inputContent).collect { chunk ->
-                        val delta = chunk.text
-                        if (!delta.isNullOrEmpty()) buffer.append(delta)
+                    rawJson = runWithFallback { model ->
+                        val buffer = StringBuilder()
+                        model.generateContentStream(inputContent).collect { chunk ->
+                            val delta = chunk.text
+                            if (!delta.isNullOrEmpty()) buffer.append(delta)
+                        }
+                        buffer.toString()
                     }
-                    buffer.toString()
+                } finally {
+                    attachedBitmaps.forEach { if (!it.isRecycled) it.recycle() }
                 }
                 modelLabel = "Built-in Gemini"
             }
@@ -274,7 +280,7 @@ class AiVideoSequencer(
                         xFraction = 0.5f,
                         yFraction = 0.78f,
                         fontSizeSp = 24f,
-                        colorHex = if (stylePreset == AiStylePreset.HIGH_ENERGY) 0xFF00E5FFL else 0xFFFFFFFFL
+                        colorHex = if (stylePreset == AiStylePreset.HIGH_ENERGY) 0xFF7CC6D4L else 0xFFECEFF4L
                     )
                 )
             }

@@ -45,6 +45,12 @@ class AiVideoEditorViewModel(application: Application) : AndroidViewModel(applic
     private val _uiState = MutableStateFlow(AiVideoEditorUiState())
     val uiState: StateFlow<AiVideoEditorUiState> = _uiState.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            settingsDataStore.migrateLegacyPlaintextKeyIfNeeded()
+        }
+    }
+
     fun importRawMedia(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
@@ -83,7 +89,13 @@ class AiVideoEditorViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun clearUploadedMedia() {
+        val existingId = _uiState.value.sourceSnapshot?.project?.id
         _uiState.update { it.copy(sourceSnapshot = null, generatedEdit = null, errorMessage = null) }
+        if (existingId != null) {
+            viewModelScope.launch {
+                repository.deleteProject(existingId)
+            }
+        }
     }
 
     fun updateTopic(value: String) {

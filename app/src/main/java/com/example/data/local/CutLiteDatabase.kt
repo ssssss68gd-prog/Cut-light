@@ -24,7 +24,7 @@ abstract class CutLiteDatabase : RoomDatabase() {
                     CutLiteDatabase::class.java,
                     "cutlite_studio.db"
                 )
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
             }

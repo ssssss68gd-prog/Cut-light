@@ -100,6 +100,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
+            dataStore.migrateLegacyPlaintextKeyIfNeeded()
+        }
+        viewModelScope.launch {
             settings.collect { latest ->
                 _uiState.update { it.copy(settings = latest) }
             }
@@ -226,9 +229,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val undoStack = ArrayDeque<ProjectSnapshot>()
     private val redoStack = ArrayDeque<ProjectSnapshot>()
     private var saveJob: Job? = null
+    private var rebuildPlayerJob: Job? = null
+    private var pendingSnapshotToSave: ProjectSnapshot? = null
 
     fun loadProject(projectId: String, forceReload: Boolean = false) {
         if (!forceReload && _uiState.value.snapshot?.project?.id == projectId) return
+        flushPendingSaveAsync()
+        rebuildPlayerJob?.cancel()
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val loaded = repository.getProjectOnce(projectId)
@@ -251,6 +258,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun closeProject() {
+        rebuildPlayerJob?.cancel()
+        flushPendingSaveAsync()
         _uiState.update { EditorUiState() }
     }
 
@@ -311,7 +320,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateClipTrim(clipId: String, newStartMs: Long, newEndMs: Long) {
-        mutateSnapshot(rebuildPlayer = true) { snap ->
+        mutateSnapshot(rebuildPlayer = false) { snap ->
             snap.copy(
                 clips = snap.clips.map { clip ->
                     if (clip.id == clipId) {
@@ -322,6 +331,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 }
             )
         }
+        schedulePlayerRebuild()
     }
 
     fun trimSelectedClipStartToPlayhead() {
@@ -400,13 +410,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateSelectedClipVolume(volume: Float) {
         val clip = _uiState.value.selectedClip ?: return
-        mutateSnapshot(rebuildPlayer = true, recordUndo = false) { snap ->
+        mutateSnapshot(rebuildPlayer = false, recordUndo = false) { snap ->
             snap.copy(
                 clips = snap.clips.map {
                     if (it.id == clip.id) it.copy(volume = volume.coerceIn(0f, 2f)) else it
                 }
             )
         }
+        schedulePlayerRebuild()
     }
 
     fun updateSelectedClipEnhanceAndColor(
@@ -418,7 +429,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         denoise: Float = _uiState.value.selectedClip?.denoise ?: 0f
     ) {
         val clip = _uiState.value.selectedClip ?: return
-        mutateSnapshot(rebuildPlayer = true, recordUndo = false) { snap ->
+        mutateSnapshot(rebuildPlayer = false, recordUndo = false) { snap ->
             snap.copy(
                 clips = snap.clips.map {
                     if (it.id == clip.id) {
@@ -434,6 +445,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 }
             )
         }
+        schedulePlayerRebuild()
     }
 
     fun resetSelectedClipEnhance() {
@@ -642,6 +654,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         transform: (ProjectSnapshot) -> ProjectSnapshot
     ) {
         val current = _uiState.value.snapshot ?: return
+        if (rebuildPlayer) {
+            rebuildPlayerJob?.cancel()
+        }
         if (recordUndo) {
             if (undoStack.size >= 20) undoStack.removeFirst()
             undoStack.addLast(current)
@@ -659,11 +674,33 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         scheduleSave(updated)
     }
 
+    private fun schedulePlayerRebuild(delayMs: Long = 140L) {
+        rebuildPlayerJob?.cancel()
+        rebuildPlayerJob = viewModelScope.launch {
+            delay(delayMs)
+            _uiState.update { it.copy(compositionVersion = it.compositionVersion + 1) }
+        }
+    }
+
     private fun scheduleSave(snapshot: ProjectSnapshot) {
+        pendingSnapshotToSave = snapshot
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(250L)
-            repository.saveSnapshot(snapshot)
+            val toSave = pendingSnapshotToSave ?: return@launch
+            pendingSnapshotToSave = null
+            repository.saveSnapshot(toSave)
+        }
+    }
+
+    private fun flushPendingSaveAsync() {
+        saveJob?.cancel()
+        val toSave = pendingSnapshotToSave ?: return
+        pendingSnapshotToSave = null
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob()
+        ).launch {
+            repository.saveSnapshot(toSave)
         }
     }
 
@@ -692,6 +729,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        rebuildPlayerJob?.cancel()
+        flushPendingSaveAsync()
         exportManager.cancelExport(resetState = false)
         super.onCleared()
     }

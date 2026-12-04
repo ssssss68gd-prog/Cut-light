@@ -27,6 +27,15 @@ class MultiProviderAiClient {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
+    companion object {
+        private val MODEL_ID_REGEX = Regex("^[A-Za-z0-9._-]{1,80}$")
+
+        internal fun validateModelId(rawModel: String): String? {
+            val trimmed = rawModel.trim()
+            return trimmed.takeIf { MODEL_ID_REGEX.matches(it) }
+        }
+    }
+
     suspend fun generateSuggestion(
         settings: AiSettings,
         userPrompt: String,
@@ -36,6 +45,9 @@ class MultiProviderAiClient {
         if (key.isEmpty()) {
             return@withContext AiResult.Error("No API key saved for ${settings.provider.displayName}. Add your key in AI Settings.")
         }
+
+        val safeModel = validateModelId(settings.activeModel)
+            ?: return@withContext AiResult.Error("Invalid model ID. Use only letters, numbers, '.', '_', or '-'.")
 
         val fullPrompt = buildString {
             appendLine("You are a concise short-form video editing assistant.")
@@ -48,22 +60,22 @@ class MultiProviderAiClient {
 
         return@withContext runCatching {
             when (settings.provider) {
-                AiProvider.GEMINI -> callGemini(key, settings.activeModel, fullPrompt)
+                AiProvider.GEMINI -> callGemini(key, safeModel, fullPrompt)
                 AiProvider.OPENAI -> callOpenAiCompatible(
                     url = "https://api.openai.com/v1/chat/completions",
                     apiKey = key,
-                    model = settings.activeModel,
+                    model = safeModel,
                     prompt = fullPrompt,
                     provider = AiProvider.OPENAI
                 )
                 AiProvider.XAI -> callOpenAiCompatible(
                     url = "https://api.x.ai/v1/chat/completions",
                     apiKey = key,
-                    model = settings.activeModel,
+                    model = safeModel,
                     prompt = fullPrompt,
                     provider = AiProvider.XAI
                 )
-                AiProvider.ANTHROPIC -> callAnthropic(key, settings.activeModel, fullPrompt)
+                AiProvider.ANTHROPIC -> callAnthropic(key, safeModel, fullPrompt)
             }
         }.getOrElse { err ->
             AiResult.Error(err.localizedMessage ?: "Network error reaching ${settings.provider.displayName}.")
@@ -71,7 +83,9 @@ class MultiProviderAiClient {
     }
 
     private fun callGemini(apiKey: String, model: String, prompt: String): AiResult {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+        val safeModel = validateModelId(model)
+            ?: return AiResult.Error("Invalid Gemini model ID.")
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent"
         val payload = JSONObject().apply {
             put(
                 "contents",

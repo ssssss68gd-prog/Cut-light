@@ -33,9 +33,10 @@ class AiSettingsDataStore(private val context: Context) {
         val provider = prefs[Keys.PROVIDER]?.let {
             runCatching { AiProvider.valueOf(it) }.getOrNull()
         } ?: AiProvider.GEMINI
+        val decryptedKey = prefs[Keys.API_KEY]?.let { ApiKeyCrypto.decrypt(it) } ?: ""
         AiSettings(
             provider = provider,
-            apiKey = prefs[Keys.API_KEY] ?: "",
+            apiKey = decryptedKey,
             modelOverride = prefs[Keys.MODEL_OVERRIDE] ?: ""
         )
     }
@@ -59,10 +60,25 @@ class AiSettingsDataStore(private val context: Context) {
     }
 
     suspend fun saveAiSettings(settings: AiSettings) {
+        val trimmedKey = settings.apiKey.trim()
+        val encrypted = if (trimmedKey.isEmpty()) "" else ApiKeyCrypto.encrypt(trimmedKey)
         context.studioPrefsDataStore.edit { prefs ->
             prefs[Keys.PROVIDER] = settings.provider.name
-            prefs[Keys.API_KEY] = settings.apiKey.trim()
+            if (encrypted.isEmpty()) {
+                prefs.remove(Keys.API_KEY)
+            } else {
+                prefs[Keys.API_KEY] = encrypted
+            }
             prefs[Keys.MODEL_OVERRIDE] = settings.modelOverride.trim()
+        }
+    }
+
+    suspend fun migrateLegacyPlaintextKeyIfNeeded() {
+        context.studioPrefsDataStore.edit { prefs ->
+            val stored = prefs[Keys.API_KEY] ?: return@edit
+            if (stored.isNotBlank() && !ApiKeyCrypto.isEncryptedEnvelope(stored)) {
+                prefs[Keys.API_KEY] = ApiKeyCrypto.encrypt(stored)
+            }
         }
     }
 

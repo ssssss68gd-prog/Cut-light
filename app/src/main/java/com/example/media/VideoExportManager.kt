@@ -83,6 +83,7 @@ class VideoExportManager(private val context: Context) {
         cancelExport(resetState = false)
 
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        pruneStaleCacheExports(exportDir)
         val safeName = projectTitle.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "CutLite" }
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val tempFile = File(exportDir, "${safeName}_${resolution.label}_$timestamp.mp4")
@@ -111,11 +112,16 @@ class VideoExportManager(private val context: Context) {
                     stopPolling()
                     activeTransformer = null
                     scope.launch {
+                        val exportedSizeBytes = tempFile.length()
                         val saved = saveToDeviceGallery(tempFile, tempFile.name)
                         if (saved != null) {
+                            runCatching { tempFile.delete() }
+                            if (activeTempFile == tempFile) {
+                                activeTempFile = null
+                            }
                             _exportState.value = ExportUiState.Success(
                                 outputUri = saved.first,
-                                fileSizeBytes = tempFile.length(),
+                                fileSizeBytes = exportedSizeBytes,
                                 resolution = resolution,
                                 aspectRatio = aspectRatio,
                                 fps = fps,
@@ -129,7 +135,7 @@ class VideoExportManager(private val context: Context) {
                             )
                             _exportState.value = ExportUiState.Success(
                                 outputUri = fallbackUri,
-                                fileSizeBytes = tempFile.length(),
+                                fileSizeBytes = exportedSizeBytes,
                                 resolution = resolution,
                                 aspectRatio = aspectRatio,
                                 fps = fps,
@@ -172,6 +178,15 @@ class VideoExportManager(private val context: Context) {
 
     fun resetState() {
         _exportState.value = ExportUiState.Idle
+    }
+
+    private fun pruneStaleCacheExports(exportDir: File, maxAgeMs: Long = 2 * 60 * 60 * 1000L) {
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        exportDir.listFiles()?.forEach { file ->
+            if (file.isFile && file != activeTempFile && file.lastModified() < cutoff) {
+                runCatching { file.delete() }
+            }
+        }
     }
 
     private fun startPolling(

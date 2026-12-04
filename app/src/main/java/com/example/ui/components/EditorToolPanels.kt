@@ -108,6 +108,8 @@ fun CutToolPanel(
         }
 
         val maxDur = clip.sourceDurationMs.toFloat().coerceAtLeast(1000f)
+        val safeEnd = clip.trimEndMs.toFloat().coerceIn(300f, maxDur)
+        val safeStart = if (clip.isImage) 0f else clip.trimStartMs.toFloat().coerceIn(0f, (safeEnd - 300f).coerceAtLeast(0f))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -125,7 +127,7 @@ fun CutToolPanel(
             )
         }
         RangeSlider(
-            value = clip.trimStartMs.toFloat()..clip.trimEndMs.toFloat(),
+            value = safeStart..safeEnd,
             onValueChange = { range ->
                 val start = if (clip.isImage) 0L else range.start.toLong()
                 val end = range.endInclusive.toLong().coerceAtLeast(start + 300L)
@@ -178,7 +180,7 @@ fun AudioAndSpeedToolPanel(
                 }
                 Text("Volume", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
                 Slider(
-                    value = clip.volume,
+                    value = clip.volume.coerceIn(0f, 2f),
                     onValueChange = onVolumeChanged,
                     valueRange = 0f..2f,
                     modifier = Modifier.weight(1f),
@@ -292,7 +294,7 @@ private fun EnhanceSliderRow(
             modifier = Modifier.width(86.dp)
         )
         Slider(
-            value = value,
+            value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onValueChange,
             valueRange = range,
             modifier = Modifier.weight(1f),
@@ -438,13 +440,15 @@ fun TextToolPanel(
             }
 
             val maxRange = totalDurationMs.toFloat().coerceAtLeast(1000f)
+            val safeOverlayEnd = selectedOverlay.endMs.toFloat().coerceIn(300f, maxRange)
+            val safeOverlayStart = selectedOverlay.startMs.toFloat().coerceIn(0f, (safeOverlayEnd - 300f).coerceAtLeast(0f))
             Text(
                 text = "Visible: ${formatTimecode(selectedOverlay.startMs)} → ${formatTimecode(selectedOverlay.endMs)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             RangeSlider(
-                value = selectedOverlay.startMs.toFloat().coerceIn(0f, maxRange)..selectedOverlay.endMs.toFloat().coerceIn(0f, maxRange),
+                value = safeOverlayStart..safeOverlayEnd,
                 onValueChange = { range ->
                     val start = range.start.toLong()
                     val end = range.endInclusive.toLong().coerceAtLeast(start + 300L)

@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,10 +45,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.Forward5
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay5
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Tune
@@ -82,6 +83,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -216,8 +218,8 @@ fun StudioEditorScreen(
     }
 
     val snapshot = editorState.snapshot
-    LaunchedEffect(editorState.compositionVersion, snapshot?.clips, selectedAspectRatio) {
-        val clips = snapshot?.clips.orEmpty()
+    LaunchedEffect(editorState.compositionVersion, snapshot?.project?.id, selectedAspectRatio) {
+        val clips = editorState.snapshot?.clips.orEmpty()
         if (clips.isNotEmpty()) {
             previewError = null
             runCatching {
@@ -392,13 +394,16 @@ fun StudioEditorScreen(
                 snapshot.overlays
                     .filter { editorState.playheadMs in it.startMs..it.endMs && it.text.isNotBlank() }
                     .forEach { overlay ->
-                        val offsetX = (overlay.xFraction - 0.5f) * stageW.value
-                        val offsetY = (overlay.yFraction - 0.5f) * stageH.value
+                        val maxXOffset = (stageW.value * 0.36f).coerceAtLeast(0f)
+                        val maxYOffset = (stageH.value * 0.38f).coerceAtLeast(0f)
+                        val offsetX = ((overlay.xFraction - 0.5f) * stageW.value).coerceIn(-maxXOffset, maxXOffset)
+                        val offsetY = ((overlay.yFraction - 0.5f) * stageH.value).coerceIn(-maxYOffset, maxYOffset)
                         Surface(
                             color = Color(0x880B0E14),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .offset(x = offsetX.dp, y = offsetY.dp)
+                                .widthIn(max = (stageW - 24.dp).coerceAtLeast(120.dp))
                                 .clickable {
                                     onSelectOverlay(overlay.id)
                                     onSelectToolTab(EditorToolTab.TEXT)
@@ -409,6 +414,9 @@ fun StudioEditorScreen(
                                 color = Color(overlay.colorHex),
                                 fontSize = overlay.fontSizeSp.sp,
                                 fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -452,7 +460,7 @@ fun StudioEditorScreen(
                         compositionPlayer.seekTo(target)
                         onUpdatePlayhead(target)
                     }) {
-                        Icon(Icons.Default.Replay5, contentDescription = "Back 1 second")
+                        Icon(Icons.Default.FastRewind, contentDescription = "Back 1 second")
                     }
                     IconButton(
                         onClick = {
@@ -480,7 +488,7 @@ fun StudioEditorScreen(
                         compositionPlayer.seekTo(target)
                         onUpdatePlayhead(target)
                     }) {
-                        Icon(Icons.Default.Forward5, contentDescription = "Forward 1 second")
+                        Icon(Icons.Default.FastForward, contentDescription = "Forward 1 second")
                     }
                 }
             }
