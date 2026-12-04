@@ -4,8 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,8 +28,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
 import com.example.data.model.StudioTab
+import com.example.ui.components.StudioHairlineDivider
 import com.example.ui.screens.AiVideoEditorTabScreen
 import com.example.ui.screens.PhotoEditorTabScreen
 import com.example.ui.screens.ProjectsHubScreen
@@ -94,8 +100,13 @@ class MainActivity : ComponentActivity() {
 
                     val tabContent: @Composable (Modifier) -> Unit = { contentMod ->
                         Box(modifier = contentMod) {
-                            when (activeTab) {
-                                StudioTab.VIDEO -> {
+                            Crossfade(
+                                targetState = activeTab,
+                                animationSpec = tween(durationMillis = 180),
+                                label = "studio_tab_crossfade"
+                            ) { currentTab ->
+                                when (currentTab) {
+                                    StudioTab.VIDEO -> {
                                     if (activeVideoProjectId != null && editorState.snapshot != null) {
                                         val contextSummary = editorViewModel.buildTimelineContextSummary()
                                         StudioEditorScreen(
@@ -219,6 +230,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
 
                     if (useRail) {
                         Row(
@@ -239,10 +251,18 @@ class MainActivity : ComponentActivity() {
                                             )
                                         },
                                         label = { Text(tab.label) },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
                                         modifier = Modifier.testTag("studio_tab_${tab.name.lowercase()}")
                                     )
                                 }
                             }
+                            VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             tabContent(Modifier.weight(1f).fillMaxSize())
                         }
                     } else {
@@ -250,31 +270,34 @@ class MainActivity : ComponentActivity() {
                             containerColor = MaterialTheme.colorScheme.background,
                             contentWindowInsets = WindowInsets(0, 0, 0, 0),
                             bottomBar = {
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    tonalElevation = 4.dp
-                                ) {
-                                    StudioTab.entries.forEach { tab ->
-                                        val selected = activeTab == tab
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = { activeTab = tab },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = tabIcon(tab, selected),
-                                                    contentDescription = tab.label
-                                                )
-                                            },
-                                            label = { Text(tab.label) },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                indicatorColor = MaterialTheme.colorScheme.primary,
-                                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                            ),
-                                            modifier = Modifier.testTag("studio_tab_${tab.name.lowercase()}")
-                                        )
+                                Column {
+                                    StudioHairlineDivider()
+                                    NavigationBar(
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        tonalElevation = 0.dp
+                                    ) {
+                                        StudioTab.entries.forEach { tab ->
+                                            val selected = activeTab == tab
+                                            NavigationBarItem(
+                                                selected = selected,
+                                                onClick = { activeTab = tab },
+                                                icon = {
+                                                    Icon(
+                                                        imageVector = tabIcon(tab, selected),
+                                                        contentDescription = tab.label
+                                                    )
+                                                },
+                                                label = { Text(tab.label) },
+                                                colors = NavigationBarItemDefaults.colors(
+                                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                                ),
+                                                modifier = Modifier.testTag("studio_tab_${tab.name.lowercase()}")
+                                            )
+                                        }
                                     }
                                 }
                             }

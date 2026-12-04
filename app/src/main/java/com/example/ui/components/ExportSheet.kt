@@ -1,7 +1,14 @@
 package com.example.ui.components
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,11 +46,16 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.StudioHairlineDivider
+import com.example.ui.components.rememberTactileInteraction
+import com.example.ui.components.tactilePressScale
 import com.example.data.model.ExportAspectRatio
 import com.example.data.model.ExportFps
 import com.example.data.model.ExportResolution
@@ -105,9 +117,19 @@ fun ExportSheet(
                     }
                 }
             }
+            StudioHairlineDivider()
 
-            when (exportState) {
-                is ExportUiState.Idle -> {
+            AnimatedContent(
+                targetState = exportState,
+                contentKey = { it::class },
+                transitionSpec = {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(130))
+                },
+                label = "export_state_transition"
+            ) { state ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (state) {
+                        is ExportUiState.Idle -> {
                     Text("Aspect Ratio Preset", style = MaterialTheme.typography.titleSmall)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -193,11 +215,14 @@ fun ExportSheet(
                         }
                     }
 
+                    val exportBtnInteraction = rememberTactileInteraction()
                     Button(
                         onClick = onStartExport,
+                        interactionSource = exportBtnInteraction,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
+                            .tactilePressScale(exportBtnInteraction)
                             .testTag("start_export_button")
                     ) {
                         Icon(Icons.Default.MovieCreation, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -207,16 +232,22 @@ fun ExportSheet(
                 }
 
                 is ExportUiState.Exporting -> {
+                    val smoothProgress by animateFloatAsState(
+                        targetValue = (state.progressPercent / 100f).coerceIn(0f, 1f),
+                        animationSpec = tween(220),
+                        label = "export_progress"
+                    )
                     Text(
-                        text = "Rendering ${exportState.resolution.label} (${exportState.aspectRatio.label}, ${exportState.fps.label})… ${exportState.progressPercent}%",
+                        text = "Rendering ${state.resolution.label} (${state.aspectRatio.label}, ${state.fps.label})… ${state.progressPercent}%",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                     LinearProgressIndicator(
-                        progress = { exportState.progressPercent / 100f },
+                        progress = { smoothProgress },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(8.dp),
+                            .height(8.dp)
+                            .clip(MaterialTheme.shapes.small),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant
                     )
@@ -240,11 +271,12 @@ fun ExportSheet(
                 }
 
                 is ExportUiState.Success -> {
-                    val mb = exportState.fileSizeBytes / (1024.0 * 1024.0)
+                    val mb = state.fileSizeBytes / (1024.0 * 1024.0)
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant
                         ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -261,7 +293,7 @@ fun ExportSheet(
                             Column {
                                 Text("Export Saved", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "${exportState.resolution.label} · ${exportState.aspectRatio.label} · ${exportState.fps.label} · ${String.format(Locale.US, "%.1f MB", mb)}\n${exportState.displayPath}",
+                                    text = "${state.resolution.label} · ${state.aspectRatio.label} · ${state.fps.label} · ${String.format(Locale.US, "%.1f MB", mb)}\n${state.displayPath}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -277,7 +309,7 @@ fun ExportSheet(
                             onClick = {
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "video/mp4"
-                                    putExtra(Intent.EXTRA_STREAM, exportState.outputUri)
+                                    putExtra(Intent.EXTRA_STREAM, state.outputUri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
                                 context.startActivity(Intent.createChooser(shareIntent, "Share Video"))
@@ -304,7 +336,7 @@ fun ExportSheet(
 
                 is ExportUiState.Error -> {
                     Text(
-                        text = exportState.message,
+                        text = state.message,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -329,6 +361,8 @@ fun ExportSheet(
                             Text("Close")
                         }
                     }
+                }
+            }
                 }
             }
             Spacer(Modifier.height(8.dp))

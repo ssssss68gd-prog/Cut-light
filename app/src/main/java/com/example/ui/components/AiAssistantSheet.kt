@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -141,7 +147,8 @@ fun AiAssistantSheet(
 
             SecondaryTabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                divider = { StudioHairlineDivider() }
             ) {
                 Tab(
                     selected = selectedTab == 0,
@@ -157,7 +164,13 @@ fun AiAssistantSheet(
                 )
             }
 
-            if (selectedTab == 0) {
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(130)) },
+                label = "ai_sheet_tab"
+            ) { tabIdx ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (tabIdx == 0) {
                 if (!uiState.settings.isConfigured) {
                     Card(
                         colors = CardDefaults.cardColors(
@@ -260,7 +273,8 @@ fun AiAssistantSheet(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.background
                             ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.animateContentSize()
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
@@ -414,6 +428,8 @@ fun AiAssistantSheet(
                             Text("Clear Key", color = MaterialTheme.colorScheme.error)
                         }
                     }
+                }
+            }
                 }
             }
             Spacer(Modifier.height(10.dp))

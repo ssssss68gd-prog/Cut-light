@@ -4,6 +4,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -65,7 +70,11 @@ import com.example.data.model.AiQuickAction
 import com.example.data.model.AiSettings
 import com.example.data.model.AiStylePreset
 import com.example.ui.components.AiAssistantSheet
+import com.example.ui.components.StudioHairlineDivider
+import com.example.ui.components.StudioStepBadge
 import com.example.ui.components.formatDurationShort
+import com.example.ui.components.rememberTactileInteraction
+import com.example.ui.components.tactilePressScale
 import com.example.ui.viewmodel.AiAssistantUiState
 import com.example.ui.viewmodel.AiVideoEditorUiState
 import java.io.File
@@ -131,17 +140,22 @@ fun AiVideoEditorTabScreen(
             }
 
             // Step A: Upload Raw Video Clips & Photos
+            val hasSourceMedia = state.sourceSnapshot?.clips?.isNotEmpty() == true
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("1. Upload Videos & Photos", style = MaterialTheme.typography.titleMedium)
+                        StudioStepBadge(
+                            stepNumber = 1,
+                            title = "Upload Videos & Photos",
+                            isCompleted = hasSourceMedia
+                        )
                         if (state.sourceSnapshot != null) {
                             TextButton(onClick = onClearMedia) {
                                 Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -238,8 +252,12 @@ fun AiVideoEditorTabScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("2. Topic, Script & Pacing Style", style = MaterialTheme.typography.titleMedium)
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StudioStepBadge(
+                        stepNumber = 2,
+                        title = "Topic, Script & Pacing Style",
+                        isCompleted = state.topic.isNotBlank() || state.scriptNotes.isNotBlank()
+                    )
                     OutlinedTextField(
                         value = state.topic,
                         onValueChange = onTopicChange,
@@ -272,10 +290,10 @@ fun AiVideoEditorTabScreen(
                                 selected = state.stylePreset == preset,
                                 onClick = { onSelectStyle(preset) },
                                 label = { Text(preset.label) },
-                                modifier = Modifier.height(44.dp),
+                                modifier = Modifier.height(48.dp),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary
                                 )
                             )
                         }
@@ -293,8 +311,12 @@ fun AiVideoEditorTabScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("3. Select AI Model", style = MaterialTheme.typography.titleMedium)
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StudioStepBadge(
+                        stepNumber = 3,
+                        title = "Select AI Model",
+                        isCompleted = state.generatedEdit != null
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         AiEngineChoice.entries.forEach { choice ->
                             FilterChip(
@@ -307,10 +329,10 @@ fun AiVideoEditorTabScreen(
                                         } else choice.label
                                     )
                                 },
-                                modifier = Modifier.height(44.dp),
+                                modifier = Modifier.height(48.dp),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary
                                 )
                             )
                         }
@@ -332,12 +354,15 @@ fun AiVideoEditorTabScreen(
                         )
                     }
 
+                    val generateInteraction = rememberTactileInteraction()
                     Button(
                         onClick = onGenerateDraft,
-                        enabled = !state.isGeneratingDraft && (state.sourceSnapshot?.clips?.isNotEmpty() == true),
+                        enabled = !state.isGeneratingDraft && hasSourceMedia,
+                        interactionSource = generateInteraction,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
+                            .tactilePressScale(generateInteraction)
                             .testTag("ai_generate_draft_button")
                     ) {
                         if (state.isGeneratingDraft) {
@@ -359,11 +384,16 @@ fun AiVideoEditorTabScreen(
 
             // Step D: Generated Scene-to-Script Draft Review & Handoff to Tab 1
             val generated = state.generatedEdit
-            if (generated != null) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                ) {
+            AnimatedVisibility(
+                visible = generated != null,
+                enter = fadeIn(tween(220)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(140))
+            ) {
+                if (generated != null) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                    ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -430,11 +460,16 @@ fun AiVideoEditorTabScreen(
                             }
                         }
 
+                        StudioHairlineDivider()
+
+                        val openEditorInteraction = rememberTactileInteraction()
                         Button(
                             onClick = { onOpenInVideoEditor(generated.snapshot.project.id) },
+                            interactionSource = openEditorInteraction,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
+                                .tactilePressScale(openEditorInteraction)
                                 .testTag("open_ai_draft_in_editor_button")
                         ) {
                             Icon(Icons.Default.Edit, contentDescription = null)
@@ -442,6 +477,7 @@ fun AiVideoEditorTabScreen(
                             Text("Fine-Tune & Export in Video Editor")
                         }
                     }
+                }
                 }
             }
             Spacer(Modifier.height(12.dp))

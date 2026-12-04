@@ -8,16 +8,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 private val CutLiteColorScheme = darkColorScheme(
-    primary = ElectricCyan,
-    onPrimary = OnElectricCyan,
-    primaryContainer = ElectricCyanDim,
+    primary = StudioMistTeal,
+    onPrimary = OnStudioMistTeal,
+    primaryContainer = StudioMistTealDim,
     onPrimaryContainer = TextPrimary,
-    secondary = StudioAmber,
-    onSecondary = OnStudioAmber,
-    secondaryContainer = StudioSurfaceHighlight,
+    secondary = StudioBrassSand,
+    onSecondary = OnStudioBrassSand,
+    secondaryContainer = StudioBrassSandDim,
     onSecondaryContainer = TextPrimary,
-    tertiary = StudioEmerald,
-    onTertiary = OnElectricCyan,
+    tertiary = StudioSage,
+    onTertiary = OnStudioSage,
     background = StudioCanvas,
     onBackground = TextPrimary,
     surface = StudioSurface,
@@ -25,17 +25,17 @@ private val CutLiteColorScheme = darkColorScheme(
     surfaceVariant = StudioSurfaceElevated,
     onSurfaceVariant = TextSecondary,
     outline = StudioOutline,
-    outlineVariant = StudioSurfaceHighlight,
-    error = StudioCoral,
-    onError = TextPrimary
+    outlineVariant = StudioOutlineSubtle,
+    error = StudioRose,
+    onError = OnStudioRose
 )
 
 private val CutLiteShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(22.dp)
 )
 
 @Composable

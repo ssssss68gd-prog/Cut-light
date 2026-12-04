@@ -9,6 +9,10 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,13 +109,18 @@ import com.example.ui.components.CutToolPanel
 import com.example.ui.components.EnhanceAndColorToolPanel
 import com.example.ui.components.ExportSheet
 import com.example.ui.components.ReorderToolPanel
+import com.example.ui.components.StudioHairlineDivider
 import com.example.ui.components.TextToolPanel
 import com.example.ui.components.TransitionToolPanel
 import com.example.ui.components.formatTimecode
+import com.example.ui.components.rememberTactileInteraction
+import com.example.ui.components.tactilePressScale
+import com.example.ui.theme.StudioStageBackdrop
 import com.example.ui.viewmodel.AiAssistantUiState
 import com.example.ui.viewmodel.EditorUiState
 import kotlinx.coroutines.delay
 import java.io.File
+import java.util.Locale
 
 @SuppressLint("RestrictedApi")
 @OptIn(UnstableApi::class)
@@ -250,68 +259,74 @@ fun StudioEditorScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("editor_back_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to drafts")
-                }
-
-                Text(
-                    text = snapshot?.project?.title ?: "CutLite Studio",
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Column {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .clickable { showRenameDialog = true }
-                        .padding(horizontal = 4.dp, vertical = 8.dp)
-                )
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("editor_back_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to drafts")
+                    }
 
-                IconButton(onClick = onUndo, enabled = editorState.canUndo) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Undo,
-                        contentDescription = "Undo",
-                        tint = if (editorState.canUndo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                    Text(
+                        text = snapshot?.project?.title ?: "CutLite Studio",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { showRenameDialog = true }
+                            .padding(horizontal = 4.dp, vertical = 8.dp)
                     )
+
+                    IconButton(onClick = onUndo, enabled = editorState.canUndo) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Undo,
+                            contentDescription = "Undo",
+                            tint = if (editorState.canUndo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                        )
+                    }
+                    IconButton(onClick = onRedo, enabled = editorState.canRedo) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Redo,
+                            contentDescription = "Redo",
+                            tint = if (editorState.canRedo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                        )
+                    }
+                    IconButton(
+                        onClick = { showAiSheet = true },
+                        modifier = Modifier.testTag("editor_ai_button")
+                    ) {
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = "Open AI assistant",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    val exportBtnInteraction = rememberTactileInteraction()
+                    Button(
+                        onClick = {
+                            compositionPlayer.pause()
+                            onResetExportState()
+                            showExportSheet = true
+                        },
+                        interactionSource = exportBtnInteraction,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(40.dp)
+                            .tactilePressScale(exportBtnInteraction)
+                            .testTag("open_export_button")
+                    ) {
+                        Text("Export")
+                    }
                 }
-                IconButton(onClick = onRedo, enabled = editorState.canRedo) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Redo,
-                        contentDescription = "Redo",
-                        tint = if (editorState.canRedo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                    )
-                }
-                IconButton(
-                    onClick = { showAiSheet = true },
-                    modifier = Modifier.testTag("editor_ai_button")
-                ) {
-                    Icon(
-                        Icons.Default.AutoAwesome,
-                        contentDescription = "Open AI assistant",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Button(
-                    onClick = {
-                        compositionPlayer.pause()
-                        onResetExportState()
-                        showExportSheet = true
-                    },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .height(40.dp)
-                        .testTag("open_export_button")
-                ) {
-                    Text("Export")
-                }
+                StudioHairlineDivider()
             }
         }
     ) { innerPadding ->
@@ -349,7 +364,7 @@ fun StudioEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(0.38f)
-                    .background(Color.Black),
+                    .background(StudioStageBackdrop),
                 contentAlignment = Alignment.Center
             ) {
                 val stageW = maxWidth
@@ -415,12 +430,13 @@ fun StudioEditorScreen(
                 }
             }
 
+            StudioHairlineDivider()
             // Playback Transport & Timecode Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -468,6 +484,7 @@ fun StudioEditorScreen(
                     }
                 }
             }
+            StudioHairlineDivider()
 
             // Tier 2: Multi-Clip Timeline Deck (~28% height)
             TimelineDeck(
@@ -499,6 +516,7 @@ fun StudioEditorScreen(
             )
 
             // Tier 3: Contextual Tool Inspector + Tool Rail (~34% height)
+            StudioHairlineDivider()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -512,7 +530,11 @@ fun StudioEditorScreen(
                 ) {
                     val activeClip = editorState.selectedClip ?: snapshot.clips.first()
                     val activeIndex = snapshot.clips.indexOfFirst { it.id == activeClip.id }.coerceAtLeast(0)
-                    AnimatedContent(targetState = editorState.activeToolTab, label = "tool_panel") { tab ->
+                    AnimatedContent(
+                        targetState = editorState.activeToolTab,
+                        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                        label = "tool_panel"
+                    ) { tab ->
                         when (tab) {
                             EditorToolTab.CUT -> CutToolPanel(
                                 clip = activeClip,
@@ -557,13 +579,14 @@ fun StudioEditorScreen(
                 }
 
                 // Bottom Tool Tab Rail
+                StudioHairlineDivider()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.background)
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     EditorToolTab.entries.forEach { tab ->
                         val selected = editorState.activeToolTab == tab
@@ -579,19 +602,20 @@ fun StudioEditorScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                             modifier = Modifier
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent
+                                    if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
                                 )
                                 .clickable { onSelectToolTab(tab) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
                                 .testTag("tool_tab_${tab.name.lowercase()}")
                         ) {
                             Icon(
                                 icon,
                                 contentDescription = tab.label,
                                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
@@ -762,7 +786,7 @@ private fun TimelineDeck(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "#${clip.orderIndex + 1} · ${String.format("%.1fs", clip.effectiveDurationMs / 1000f)}",
+                            text = "#${clip.orderIndex + 1} · ${String.format(Locale.US, "%.1fs", clip.effectiveDurationMs / 1000f)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )

@@ -4,6 +4,12 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -69,6 +75,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.photo.PhotoCropAspect
 import com.example.photo.PhotoFilterPreset
+import com.example.ui.components.StudioHairlineDivider
+import com.example.ui.components.rememberTactileInteraction
+import com.example.ui.components.tactilePressScale
+import com.example.ui.theme.StudioStageBackdrop
 import com.example.ui.viewmodel.PhotoEditorUiState
 import com.example.ui.viewmodel.PhotoToolTab
 import java.util.Locale
@@ -134,11 +144,14 @@ fun PhotoEditorTabScreen(
                     Text(if (state.previewBitmap == null) "Upload" else "Change")
                 }
                 if (state.previewBitmap != null) {
+                    val saveInteraction = rememberTactileInteraction()
                     Button(
                         onClick = onExportPhoto,
                         enabled = !state.isExporting,
+                        interactionSource = saveInteraction,
                         modifier = Modifier
                             .height(42.dp)
+                            .tactilePressScale(saveInteraction)
                             .testTag("photo_export_button")
                     ) {
                         if (state.isExporting) {
@@ -152,6 +165,7 @@ fun PhotoEditorTabScreen(
                 }
             }
         }
+        StudioHairlineDivider()
 
         if (state.previewBitmap == null) {
             Box(
@@ -205,8 +219,8 @@ fun PhotoEditorTabScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(0.46f)
-                .background(Color.Black)
-                .padding(8.dp),
+                .background(StudioStageBackdrop)
+                .padding(10.dp),
             contentAlignment = Alignment.Center
         ) {
             val bmp = state.previewBitmap
@@ -227,11 +241,16 @@ fun PhotoEditorTabScreen(
                     }
             )
 
-            if (state.isProcessing) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = state.isProcessing,
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.align(Alignment.TopEnd)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -244,21 +263,27 @@ fun PhotoEditorTabScreen(
                 }
             }
 
-            if (state.activeTab == PhotoToolTab.CLEANUP) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = state.activeTab == PhotoToolTab.CLEANUP,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(140)),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
                 Surface(
-                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.9f),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
                 ) {
                     Text(
-                        text = "Tap any clutter or overlay spot on the photo to clean it up",
+                        text = "Tap any clutter or overlay spot on the photo to blend it away",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondary,
+                        color = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
             }
         }
+        StudioHairlineDivider()
 
         // Export status banner
         if (state.exportMessage != null || state.errorMessage != null) {
@@ -309,24 +334,29 @@ fun PhotoEditorTabScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                when (state.activeTab) {
-                    PhotoToolTab.CROP -> {
+                AnimatedContent(
+                    targetState = state.activeTab,
+                    transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                    label = "photo_tool_panel"
+                ) { activeToolTab ->
+                    when (activeToolTab) {
+                        PhotoToolTab.CROP -> {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                OutlinedButton(onClick = onRotateLeft, modifier = Modifier.weight(1f).height(46.dp)) {
+                                OutlinedButton(onClick = onRotateLeft, modifier = Modifier.weight(1f).height(48.dp)) {
                                     Icon(Icons.AutoMirrored.Filled.RotateLeft, contentDescription = "Rotate left", modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("-90°")
                                 }
-                                OutlinedButton(onClick = onRotateRight, modifier = Modifier.weight(1f).height(46.dp)) {
+                                OutlinedButton(onClick = onRotateRight, modifier = Modifier.weight(1f).height(48.dp)) {
                                     Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate right", modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("+90°")
                                 }
-                                OutlinedButton(onClick = onFlip, modifier = Modifier.weight(1f).height(46.dp)) {
+                                OutlinedButton(onClick = onFlip, modifier = Modifier.weight(1f).height(48.dp)) {
                                     Icon(Icons.Default.Flip, contentDescription = "Flip", modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("Flip")
@@ -339,10 +369,10 @@ fun PhotoEditorTabScreen(
                                         selected = state.params.cropAspect == aspect,
                                         onClick = { onSelectAspect(aspect) },
                                         label = { Text(aspect.label) },
-                                        modifier = Modifier.height(44.dp),
+                                        modifier = Modifier.height(48.dp),
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.primary
                                         )
                                     )
                                 }
@@ -370,10 +400,10 @@ fun PhotoEditorTabScreen(
                                         selected = state.params.filterPreset == preset,
                                         onClick = { onSelectFilter(preset) },
                                         label = { Text(preset.label) },
-                                        modifier = Modifier.height(46.dp),
+                                        modifier = Modifier.height(48.dp),
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.primary
                                         )
                                     )
                                 }
@@ -431,17 +461,19 @@ fun PhotoEditorTabScreen(
                                 OutlinedButton(
                                     onClick = onClearCleanupPatches,
                                     enabled = state.params.cleanupPatches.isNotEmpty(),
-                                    modifier = Modifier.weight(1f).height(46.dp)
+                                    modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
                                     Text("Clear All")
                                 }
                             }
                         }
                     }
+                    }
                 }
             }
 
             // Photo Tool Rail
+            StudioHairlineDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -460,17 +492,19 @@ fun PhotoEditorTabScreen(
                     }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier
+                            .height(48.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                             .clickable { onSelectTab(tab) }
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             icon,
                             contentDescription = tab.label,
                             tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
@@ -484,6 +518,8 @@ fun PhotoEditorTabScreen(
         }
     }
 }
+
+private fun androidx.compose.material3.ColorScheme.surfaceElevatedOrDefault(fallback: Color): Color = fallback
 
 @Composable
 private fun PhotoSlider(

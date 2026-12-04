@@ -217,10 +217,10 @@ fun AudioAndSpeedToolPanel(
                         selected = selected,
                         onClick = { onSpeedSelected(preset) },
                         label = { Text("${preset}x") },
-                        modifier = Modifier.height(44.dp),
+                        modifier = Modifier.height(48.dp),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
                         )
                     )
                 }
@@ -321,7 +321,7 @@ fun TextToolPanel(
     onUpdateOverlay: (TextOverlay) -> Unit,
     onDeleteOverlay: (String) -> Unit
 ) {
-    val palette = listOf(0xFFFFFFFFL, 0xFF00E5FFL, 0xFFFF9100L, 0xFFFDE047L, 0xFFEF4444L)
+    val palette = listOf(0xFFECEFF4L, 0xFF7CC6D4L, 0xFFD4A974L, 0xFF52B788L, 0xFFE06C75L)
 
     Column(
         modifier = Modifier
@@ -358,7 +358,11 @@ fun TextToolPanel(
                         selected = item.id == selectedOverlay?.id,
                         onClick = { onSelectOverlay(item.id) },
                         label = { Text(item.text.take(16).ifEmpty { "Text" }) },
-                        modifier = Modifier.height(40.dp)
+                        modifier = Modifier.height(48.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
+                        )
                     )
                 }
             }
@@ -488,8 +492,8 @@ fun TransitionToolPanel(
                     label = { Text(transition.label) },
                     modifier = Modifier.height(48.dp),
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.primary
                     )
                 )
             }

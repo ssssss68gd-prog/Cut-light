@@ -2,22 +2,31 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val StudioCanvas = Color(0xFF0B0E14)
-val StudioSurface = Color(0xFF141923)
-val StudioSurfaceElevated = Color(0xFF1D2432)
-val StudioSurfaceHighlight = Color(0xFF273145)
-val StudioOutline = Color(0xFF2D384D)
+val StudioCanvas = Color(0xFF0F1115)
+val StudioStageBackdrop = Color(0xFF090B0E)
+val StudioSurface = Color(0xFF171A20)
+val StudioSurfaceElevated = Color(0xFF20242C)
+val StudioSurfaceHighlight = Color(0xFF2A2F3A)
+val StudioOutline = Color(0xFF313744)
+val StudioOutlineSubtle = Color(0xFF252A34)
 
-val ElectricCyan = Color(0xFF00E5FF)
-val ElectricCyanDim = Color(0xFF0099AD)
-val OnElectricCyan = Color(0xFF002A33)
+// Muted mist-teal primary accent (zero neon glare during color grading)
+val StudioMistTeal = Color(0xFF7CC6D4)
+val StudioMistTealDim = Color(0xFF23414A)
+val OnStudioMistTeal = Color(0xFF0A2329)
 
-val StudioAmber = Color(0xFFFF9100)
-val OnStudioAmber = Color(0xFF2E1700)
+// Muted warm brass-sand secondary accent
+val StudioBrassSand = Color(0xFFD4A974)
+val StudioBrassSandDim = Color(0xFF3B3124)
+val OnStudioBrassSand = Color(0xFF2B1D0B)
 
-val StudioEmerald = Color(0xFF22C55E)
-val StudioCoral = Color(0xFFEF4444)
+// Calm semantic status tones
+val StudioSage = Color(0xFF52B788)
+val OnStudioSage = Color(0xFF0A2619)
+val StudioRose = Color(0xFFE06C75)
+val OnStudioRose = Color(0xFF2B0B0F)
 
-val TextPrimary = Color(0xFFF1F5F9)
-val TextSecondary = Color(0xFF94A3B8)
-val TextMuted = Color(0xFF64748B)
+val TextPrimary = Color(0xFFECEFF4)
+val TextSecondary = Color(0xFF9AA3B2)
+val TextMuted = Color(0xFF6B7382)
+

@@ -4,10 +4,12 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,7 +69,11 @@ import com.example.data.model.AiProvider
 import com.example.data.model.AiQuickAction
 import com.example.data.model.ProjectSnapshot
 import com.example.ui.components.AiAssistantSheet
+import com.example.ui.components.StudioHairlineDivider
+import com.example.ui.components.StudioStatusPill
 import com.example.ui.components.formatDurationShort
+import com.example.ui.components.rememberTactileInteraction
+import com.example.ui.components.tactilePressScale
 import com.example.ui.viewmodel.AiAssistantUiState
 import java.io.File
 import java.text.SimpleDateFormat
@@ -111,60 +117,46 @@ fun ProjectsHubScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                ),
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineSmall
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(8.dp)
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    ),
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.headlineSmall
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            StudioStatusPill(
+                                label = "Local Studio",
+                                icon = Icons.Default.OfflineBolt
+                            )
+                        }
+                    },
+                    actions = {
+                        OutlinedButton(
+                            onClick = { showAiSheet = true },
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .height(44.dp)
+                                .testTag("ai_settings_button")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Default.OfflineBolt,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = "100% Free · Offline",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                contentDescription = "AI Settings",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("AI Setup")
                         }
                     }
-                },
-                actions = {
-                    OutlinedButton(
-                        onClick = { showAiSheet = true },
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .height(44.dp)
-                            .testTag("ai_settings_button")
-                    ) {
-                        Icon(
-                            Icons.Default.AutoAwesome,
-                            contentDescription = "AI Settings",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("AI Setup")
-                    }
-                }
-            )
+                )
+                StudioHairlineDivider()
+            }
         }
     ) { innerPadding ->
         Box(
@@ -212,8 +204,8 @@ fun ProjectsHubScreen(
                                 )
                             }
                             Column(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.empty_projects_title),
@@ -224,12 +216,15 @@ fun ProjectsHubScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                val ctaInteraction = rememberTactileInteraction()
                                 Button(
                                     onClick = launchPicker,
                                     enabled = !isImporting,
+                                    interactionSource = ctaInteraction,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(52.dp)
+                                        .tactilePressScale(ctaInteraction)
                                         .testTag("new_project_button")
                                 ) {
                                     if (isImporting) {
@@ -251,27 +246,29 @@ fun ProjectsHubScreen(
                     }
                 }
 
-                if (errorMessage != null) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                item {
+                    AnimatedVisibility(visible = errorMessage != null) {
+                        if (errorMessage != null) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
                             ) {
-                                Text(
-                                    text = errorMessage,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(onClick = onClearError) {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Dismiss error")
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = errorMessage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(onClick = onClearError) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Dismiss error")
+                                    }
                                 }
                             }
                         }
@@ -351,10 +348,16 @@ private fun ProjectDraftCard(
     val dateLabel = remember(snapshot.project.updatedAt) {
         SimpleDateFormat("MMM d · HH:mm", Locale.getDefault()).format(Date(snapshot.project.updatedAt))
     }
+    val cardInteraction = rememberTactileInteraction()
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen)
+            .tactilePressScale(cardInteraction)
+            .clickable(
+                interactionSource = cardInteraction,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onOpen
+            )
             .testTag("project_card_${snapshot.project.id}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
