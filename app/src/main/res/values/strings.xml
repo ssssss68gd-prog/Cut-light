@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">CutLite</string>
+    <string name="studio_tagline">Offline-first mobile video studio</string>
+    <string name="new_project">New Project</string>
+    <string name="ai_settings">AI Settings</string>
+    <string name="empty_projects_title">Your offline studio is ready</string>
+    <string name="empty_projects_subtitle">Pick local video clips to cut, color grade, add text, and export MP4s without subscriptions or cloud bloat.</string>
+    <string name="select_clips">Select Clips</string>
+    <string name="recent_projects">Recent Projects</string>
+    <string name="export_label">Export</string>
+    <string name="ai_assistant">AI Assist</string>
+    <string name="add_clip">Add Clip</string>
+    <string name="save_ai_settings">Save Provider Settings</string>
+    <string name="clear_api_key">Clear Key</string>
+</resources>

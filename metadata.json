@@ -1,0 +1,6 @@
+{
+  "name": "CutLite",
+  "description": "Lightweight offline-first Android video editor with multi-clip timeline, color grading, speed, transitions, text overlays, MP4 export, and optional BYOK multi-provider AI assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
