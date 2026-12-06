@@ -1,12 +1,12 @@
 package com.example
 
-import com.example.data.model.AiEngineChoice
 import com.example.data.model.AiProvider
 import com.example.data.model.AiSettings
 import com.example.data.model.AiStylePreset
 import com.example.data.model.ExportAspectRatio
 import com.example.data.model.ExportFps
 import com.example.data.model.ExportResolution
+import com.example.data.model.GoogleAccountProfile
 import com.example.data.model.Project
 import com.example.data.model.ProjectSnapshot
 import com.example.data.model.StudioTab
@@ -85,8 +85,9 @@ class CutLiteModelsTest {
         assertEquals(ExportAspectRatio.VERTICAL_9_16.heightRatio, 16)
         assertEquals(2160, ExportResolution.P2160.heightPx)
         assertEquals(60, ExportFps.FPS_60.fps)
-        assertEquals(2, AiEngineChoice.entries.size)
         assertTrue(AiStylePreset.FAST_SHORT.targetClipSeconds < AiStylePreset.CINEMATIC.targetClipSeconds)
+        assertFalse(GoogleAccountProfile().isSignedIn)
+        assertTrue(GoogleAccountProfile(email = "creator@gmail.com").isSignedIn)
     }
 
     @Test

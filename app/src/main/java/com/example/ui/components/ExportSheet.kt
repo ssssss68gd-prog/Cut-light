@@ -62,6 +62,10 @@ import com.example.data.model.ExportResolution
 import com.example.media.ExportUiState
 import java.util.Locale
 
+import com.example.perf.PerformanceTier
+import com.example.perf.ThermalPolicy
+import com.example.perf.ThermalScalingPolicy
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExportSheet(
@@ -71,6 +75,7 @@ fun ExportSheet(
     exportState: ExportUiState,
     clipCount: Int,
     totalDurationMs: Long,
+    thermalPolicy: ThermalScalingPolicy = ThermalPolicy.NORMAL_POLICY,
     onSelectResolution: (ExportResolution) -> Unit,
     onSelectAspectRatio: (ExportAspectRatio) -> Unit,
     onSelectFps: (ExportFps) -> Unit,
@@ -118,6 +123,13 @@ fun ExportSheet(
                 }
             }
             StudioHairlineDivider()
+
+            ThermalNoticeBanner(policy = thermalPolicy)
+
+            val effectiveRes = ThermalPolicy.clampResolution(selectedResolution, thermalPolicy.maxExportResolution)
+            val effectiveFps = ThermalPolicy.clampFps(selectedFps, thermalPolicy.maxExportFps)
+            val isThermallyCapped = thermalPolicy.tier != PerformanceTier.NORMAL &&
+                (effectiveRes != selectedResolution || effectiveFps != selectedFps)
 
             AnimatedContent(
                 targetState = exportState,
@@ -215,6 +227,14 @@ fun ExportSheet(
                         }
                     }
 
+                    if (isThermallyCapped) {
+                        Text(
+                            text = "Thermal protection will render at ${effectiveRes.label} · ${effectiveFps.label} instead of ${selectedResolution.label} · ${selectedFps.label}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+
                     val exportBtnInteraction = rememberTactileInteraction()
                     Button(
                         onClick = onStartExport,
@@ -227,7 +247,7 @@ fun ExportSheet(
                     ) {
                         Icon(Icons.Default.MovieCreation, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Export ${selectedResolution.label} · ${selectedAspectRatio.label} · ${selectedFps.label}")
+                        Text("Export ${effectiveRes.label} · ${selectedAspectRatio.label} · ${effectiveFps.label}")
                     }
                 }
 

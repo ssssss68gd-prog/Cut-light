@@ -9,14 +9,13 @@
 -keep class com.example.data.local.** { *; }
 -keep class com.example.data.model.** { *; }
 
-# Preserve Firebase AI Logic, App Check, and internal serialization types
--keep class com.google.firebase.ai.** { *; }
--keep class com.google.firebase.appcheck.** { *; }
+# Preserve Jetpack Credential Manager and Google Sign-In classes
+-keep class androidx.credentials.** { *; }
+-dontwarn androidx.credentials.**
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-dontwarn com.google.android.libraries.identity.googleid.**
+
 -keepattributes *Annotation*, InnerClasses
--keepclassmembers class * {
-    @kotlinx.serialization.Serializable <fields>;
-}
--keepclassmembers class kotlinx.serialization.json.** { *; }
 -dontwarn org.slf4j.**
 -dontwarn okhttp3.**
 -dontwarn okio.**

@@ -57,13 +57,17 @@ object Media3CompositionBuilder {
         exportResolution: ExportResolution? = null,
         exportAspectRatio: ExportAspectRatio = ExportAspectRatio.ORIGINAL,
         exportFps: ExportFps? = null,
-        includeOverlaysInEffects: Boolean = false
+        includeOverlaysInEffects: Boolean = false,
+        pauseEnhanceEffects: Boolean = false,
+        pauseColorEffects: Boolean = false
     ): Composition {
         val editedItems = clips.mapIndexed { index, clip ->
             buildEditedMediaItem(
                 clip = clip,
                 isFirstClip = index == 0,
-                isLastClip = index == clips.lastIndex
+                isLastClip = index == clips.lastIndex,
+                pauseEnhanceEffects = pauseEnhanceEffects,
+                pauseColorEffects = pauseColorEffects
             )
         }
 
@@ -147,7 +151,9 @@ object Media3CompositionBuilder {
     private fun buildEditedMediaItem(
         clip: TimelineClip,
         isFirstClip: Boolean,
-        isLastClip: Boolean
+        isLastClip: Boolean,
+        pauseEnhanceEffects: Boolean,
+        pauseColorEffects: Boolean
     ): EditedMediaItem {
         val mediaItem = if (clip.isImage) {
             MediaItem.Builder()
@@ -169,23 +175,25 @@ object Media3CompositionBuilder {
         val audioProcessors = mutableListOf<AudioProcessor>()
         val videoEffects = mutableListOf<Effect>()
 
-        // Color adjustments
-        if (abs(clip.brightness) > 0.01f) {
-            videoEffects.add(Brightness(clip.brightness.coerceIn(-1f, 1f)))
-        }
-        if (abs(clip.contrast) > 0.01f) {
-            videoEffects.add(Contrast(clip.contrast.coerceIn(-1f, 1f)))
-        }
-        if (abs(clip.saturation) > 0.01f) {
-            videoEffects.add(
-                HslAdjustment.Builder()
-                    .adjustSaturation((clip.saturation * 100f).coerceIn(-100f, 100f))
-                    .build()
-            )
+        // Color adjustments (skipped during critical thermal/load preview)
+        if (!pauseColorEffects) {
+            if (abs(clip.brightness) > 0.01f) {
+                videoEffects.add(Brightness(clip.brightness.coerceIn(-1f, 1f)))
+            }
+            if (abs(clip.contrast) > 0.01f) {
+                videoEffects.add(Contrast(clip.contrast.coerceIn(-1f, 1f)))
+            }
+            if (abs(clip.saturation) > 0.01f) {
+                videoEffects.add(
+                    HslAdjustment.Builder()
+                        .adjustSaturation((clip.saturation * 100f).coerceIn(-100f, 100f))
+                        .build()
+                )
+            }
         }
 
-        // GPU Sharpening & Denoise Enhancers
-        if (clip.sharpness > 0.02f || clip.denoise > 0.02f) {
+        // GPU Sharpening & Denoise Enhancers (paused under warm/critical thermal load on preview)
+        if (!pauseEnhanceEffects && (clip.sharpness > 0.02f || clip.denoise > 0.02f)) {
             videoEffects.add(
                 VideoEnhanceGlEffect(
                     sharpness = clip.sharpness.coerceIn(0f, 1f),
@@ -195,12 +203,13 @@ object Media3CompositionBuilder {
         }
 
         // Exposure + Fade/Dissolve transition gain via single lightweight RgbMatrix pass
-        val hasExposure = abs(clip.exposure) > 0.01f
+        val effectiveExposure = if (pauseColorEffects) 0f else clip.exposure.coerceIn(-1f, 1f)
+        val hasExposure = abs(effectiveExposure) > 0.01f
         val hasTransition = clip.transitionType != TransitionType.NONE
         if (hasExposure || hasTransition) {
             videoEffects.add(
                 ExposureAndTransitionMatrix(
-                    exposure = clip.exposure.coerceIn(-1f, 1f),
+                    exposure = effectiveExposure,
                     transitionType = clip.transitionType,
                     transitionDurationUs = clip.transitionDurationMs * 1000L,
                     clipDurationUs = clip.trimmedSourceDurationMs * 1000L,

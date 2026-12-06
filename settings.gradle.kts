@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "CutLite"
+rootProject.name = "AS Editor"
 
 include(":app")

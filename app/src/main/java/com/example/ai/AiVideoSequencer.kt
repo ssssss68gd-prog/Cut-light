@@ -1,33 +1,15 @@
 package com.example.ai
 
-import android.graphics.BitmapFactory
 import android.util.Log
-import com.example.data.model.AiEngineChoice
 import com.example.data.model.AiSettings
 import com.example.data.model.AiStylePreset
 import com.example.data.model.ProjectSnapshot
 import com.example.data.model.TextOverlay
 import com.example.data.model.TimelineClip
 import com.example.data.model.TransitionType
-import com.google.firebase.Firebase
-import com.google.firebase.ai.GenerativeModel
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.QuotaExceededException
-import com.google.firebase.ai.type.RequestTimeoutException
-import com.google.firebase.ai.type.Schema
-import com.google.firebase.ai.type.ServerException
-import com.google.firebase.ai.type.ThinkingLevel
-import com.google.firebase.ai.type.content
-import com.google.firebase.ai.type.generationConfig
-import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.util.UUID
 
 data class AiScenePlan(
@@ -55,63 +37,6 @@ class AiVideoSequencer(
 ) {
     companion object {
         private const val TAG = "AiVideoSequencer"
-        private const val PRIMARY_TIMEOUT_MS = 25_000L
-        private const val FALLBACK_TIMEOUT_MS = 35_000L
-        private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
-        private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
-        private val TRANSIENT_PHRASES = listOf(
-            "unavailable", "overloaded", "high demand", "resource exhausted",
-            "resource_exhausted", "quota", "rate limit", "too many requests", "deadline exceeded"
-        )
-    }
-
-    private val sceneItemSchema = Schema.obj(
-        properties = mapOf(
-            "mediaIndex" to Schema.integer(description = "0-based index of the uploaded media item to place in this scene"),
-            "trimStartMs" to Schema.integer(description = "Start offset in milliseconds within the source clip (0 for photos)"),
-            "durationMs" to Schema.integer(description = "Duration of this scene in milliseconds (between 1000 and 6000)"),
-            "speed" to Schema.double(description = "Playback speed multiplier between 0.75 and 1.5 (1.0 for photos)"),
-            "transition" to Schema.enumeration(
-                values = listOf("NONE", "FADE", "DISSOLVE"),
-                description = "Entry transition style for this scene"
-            ),
-            "captionText" to Schema.string(description = "Short on-screen caption matching this script beat (under 55 chars)"),
-            "scriptBeatNote" to Schema.string(description = "Short explanation of why this clip matches this script beat")
-        )
-    )
-
-    private val editPlanSchema = Schema.obj(
-        properties = mapOf(
-            "projectTitle" to Schema.string(description = "Short catchy title for the edited draft"),
-            "pacingSummary" to Schema.string(description = "1-2 sentence summary of how the AI sequenced the edit and matched pacing"),
-            "scenes" to Schema.array(
-                items = sceneItemSchema,
-                description = "Ordered sequence of scenes covering the script and uploaded media"
-            )
-        )
-    )
-
-    private fun buildConfig(level: ThinkingLevel) = generationConfig {
-        responseMimeType = "application/json"
-        responseSchema = editPlanSchema
-        maxOutputTokens = 4096
-        thinkingConfig = thinkingConfig {
-            thinkingLevel = level
-        }
-    }
-
-    private val primaryModel: GenerativeModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = "gemini-4-hydrogen",
-            generationConfig = buildConfig(ThinkingLevel.LOW)
-        )
-    }
-
-    private val fallbackModel: GenerativeModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = "gemini-3.5-flash-lite",
-            generationConfig = buildConfig(ThinkingLevel.MINIMAL)
-        )
     }
 
     suspend fun generateDraftEdit(
@@ -119,12 +44,18 @@ class AiVideoSequencer(
         topic: String,
         scriptNotes: String,
         stylePreset: AiStylePreset,
-        engineChoice: AiEngineChoice,
         byokSettings: AiSettings
     ): Result<AiGeneratedEdit> {
         val clips = baseSnapshot.clips
         if (clips.isEmpty()) {
             return Result.failure(IllegalArgumentException("Upload at least one video clip or photo first."))
+        }
+        if (!byokSettings.isConfigured) {
+            return Result.failure(
+                IllegalStateException(
+                    "Connect your own Gemini, OpenAI, Claude, or xAI API key first. AS Editor never uses developer quotas."
+                )
+            )
         }
 
         val mediaInventory = clips.mapIndexed { idx, clip ->
@@ -142,56 +73,21 @@ class AiVideoSequencer(
             appendLine("Instructions:")
             appendLine("- Order and sequence 3 to ${maxOf(3, clips.size + 2)} scenes using valid mediaIndex values (0..${clips.lastIndex}).")
             appendLine("- Match each script beat to the best visual item, trimStartMs, durationMs (${(stylePreset.targetClipSeconds * 1000).toInt()}ms avg), transition, and short on-screen captionText.")
-            if (engineChoice == AiEngineChoice.BYOK_PROVIDER) {
-                appendLine("Return ONLY valid JSON with keys: projectTitle, pacingSummary, scenes[{mediaIndex, trimStartMs, durationMs, speed, transition, captionText, scriptBeatNote}].")
-            }
+            appendLine("Return ONLY valid JSON with keys: projectTitle, pacingSummary, scenes[{mediaIndex, trimStartMs, durationMs, speed, transition, captionText, scriptBeatNote}].")
         }
 
         return try {
             val rawJson: String
             val modelLabel: String
 
-            if (engineChoice == AiEngineChoice.BYOK_PROVIDER) {
-                if (!byokSettings.isConfigured) {
-                    return Result.failure(IllegalStateException("Configure your custom API key in AI Settings first, or switch to Built-in Gemini."))
+            when (val res = byokClient.generateSuggestion(byokSettings, promptText, "")) {
+                is AiResult.Success -> {
+                    rawJson = extractJsonObject(res.text)
+                    modelLabel = "${res.provider.displayName} · ${res.model}"
                 }
-                when (val res = byokClient.generateSuggestion(byokSettings, promptText, "")) {
-                    is AiResult.Success -> {
-                        rawJson = extractJsonObject(res.text)
-                        modelLabel = "${res.provider.displayName} · ${res.model}"
-                    }
-                    is AiResult.Error -> {
-                        return Result.failure(IllegalStateException(res.message))
-                    }
+                is AiResult.Error -> {
+                    return Result.failure(IllegalStateException(res.message))
                 }
-            } else {
-                val attachedBitmaps = mutableListOf<android.graphics.Bitmap>()
-                try {
-                    val inputContent = content {
-                        text(promptText)
-                        // Attach up to 4 tiny 160x120 preview frames so Gemini sees visual subjects cleanly under payload limits
-                        clips.take(4).forEachIndexed { idx, clip ->
-                            val thumbFile = clip.thumbPaths.firstOrNull()?.let { File(it) }?.takeIf { it.exists() }
-                            val bmp = thumbFile?.let { BitmapFactory.decodeFile(it.absolutePath) }
-                            if (bmp != null) {
-                                attachedBitmaps.add(bmp)
-                                text("Thumbnail for mediaIndex [$idx]:")
-                                image(bmp)
-                            }
-                        }
-                    }
-                    rawJson = runWithFallback { model ->
-                        val buffer = StringBuilder()
-                        model.generateContentStream(inputContent).collect { chunk ->
-                            val delta = chunk.text
-                            if (!delta.isNullOrEmpty()) buffer.append(delta)
-                        }
-                        buffer.toString()
-                    }
-                } finally {
-                    attachedBitmaps.forEach { if (!it.isRecycled) it.recycle() }
-                }
-                modelLabel = "Built-in Gemini"
             }
 
             if (rawJson.isBlank()) {
@@ -205,9 +101,6 @@ class AiVideoSequencer(
                 modelUsedLabel = modelLabel
             )
             Result.success(parsed)
-        } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "AI sequencing timed out", e)
-            Result.failure(IllegalStateException("AI generation timed out. Tap Regenerate to retry."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -340,33 +233,5 @@ class AiVideoSequencer(
         return if (firstBrace >= 0 && lastBrace > firstBrace) {
             trimmed.substring(firstBrace, lastBrace + 1)
         } else trimmed
-    }
-
-    private fun isTransientAiFailure(e: Exception): Boolean {
-        if (e is RequestTimeoutException || e is QuotaExceededException) return true
-        if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
-            }
-            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
-                TRANSIENT_PHRASES.any { it in message }
-        }
-        return false
-    }
-
-    private suspend fun <T> runWithFallback(block: suspend (GenerativeModel) -> T): T {
-        try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) throw e
-            Log.w(TAG, "Primary model hit transient error; falling back", e)
-        }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
     }
 }

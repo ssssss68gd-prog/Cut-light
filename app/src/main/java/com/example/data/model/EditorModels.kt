@@ -53,9 +53,13 @@ enum class AiProvider(
     XAI("xAI (Grok)", "grok-2-latest", "xai-...")
 }
 
-enum class AiEngineChoice(val label: String) {
-    BUILTIN_GEMINI("Built-in Gemini (No Key)"),
-    BYOK_PROVIDER("Custom Provider Key")
+data class GoogleAccountProfile(
+    val email: String = "",
+    val displayName: String = "",
+    val photoUrl: String? = null
+) {
+    val isSignedIn: Boolean
+        get() = email.isNotBlank()
 }
 
 enum class AiStylePreset(

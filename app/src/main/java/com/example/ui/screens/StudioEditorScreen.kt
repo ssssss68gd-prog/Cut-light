@@ -113,6 +113,7 @@ import com.example.ui.components.ExportSheet
 import com.example.ui.components.ReorderToolPanel
 import com.example.ui.components.StudioHairlineDivider
 import com.example.ui.components.TextToolPanel
+import com.example.ui.components.ThermalNoticeBanner
 import com.example.ui.components.TransitionToolPanel
 import com.example.ui.components.formatTimecode
 import com.example.ui.components.rememberTactileInteraction
@@ -171,7 +172,9 @@ fun StudioEditorScreen(
     onAiQuickAction: (AiQuickAction) -> Unit,
     onAiSendPrompt: () -> Unit,
     onSaveAiSettings: (AiProvider, String, String) -> Unit,
-    onClearAiKey: () -> Unit
+    onClearAiKey: () -> Unit,
+    onSignInWithGoogle: () -> Unit,
+    onSignOutGoogle: () -> Unit
 ) {
     BackHandler { onBack() }
 
@@ -218,7 +221,14 @@ fun StudioEditorScreen(
     }
 
     val snapshot = editorState.snapshot
-    LaunchedEffect(editorState.compositionVersion, snapshot?.project?.id, selectedAspectRatio) {
+    val thermalPolicy = editorState.thermalPolicy
+    LaunchedEffect(
+        editorState.compositionVersion,
+        snapshot?.project?.id,
+        selectedAspectRatio,
+        thermalPolicy.pauseVideoPreviewEnhance,
+        thermalPolicy.pauseVideoPreviewColor
+    ) {
         val clips = editorState.snapshot?.clips.orEmpty()
         if (clips.isNotEmpty()) {
             previewError = null
@@ -229,7 +239,9 @@ fun StudioEditorScreen(
                     exportResolution = null,
                     exportAspectRatio = selectedAspectRatio,
                     exportFps = null,
-                    includeOverlaysInEffects = false
+                    includeOverlaysInEffects = false,
+                    pauseEnhanceEffects = thermalPolicy.pauseVideoPreviewEnhance,
+                    pauseColorEffects = thermalPolicy.pauseVideoPreviewColor
                 )
                 val targetSeek = editorState.playheadMs.coerceIn(0L, editorState.totalDurationMs)
                 compositionPlayer.setComposition(composition)
@@ -277,7 +289,7 @@ fun StudioEditorScreen(
                     }
 
                     Text(
-                        text = snapshot?.project?.title ?: "CutLite Studio",
+                        text = snapshot?.project?.title ?: "AS Editor Studio",
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -494,6 +506,11 @@ fun StudioEditorScreen(
             }
             StudioHairlineDivider()
 
+            ThermalNoticeBanner(
+                policy = thermalPolicy,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+
             // Tier 2: Multi-Clip Timeline Deck (~28% height)
             TimelineDeck(
                 clips = snapshot.clips,
@@ -675,6 +692,7 @@ fun StudioEditorScreen(
             exportState = exportState,
             clipCount = snapshot.clips.size,
             totalDurationMs = editorState.totalDurationMs,
+            thermalPolicy = thermalPolicy,
             onSelectResolution = onSelectExportResolution,
             onSelectAspectRatio = onSelectExportAspectRatio,
             onSelectFps = onSelectExportFps,
@@ -698,6 +716,8 @@ fun StudioEditorScreen(
             onSendPrompt = onAiSendPrompt,
             onSaveSettings = onSaveAiSettings,
             onClearApiKey = onClearAiKey,
+            onSignInWithGoogle = onSignInWithGoogle,
+            onSignOutGoogle = onSignOutGoogle,
             onInsertAsOverlay = { text ->
                 onAddOverlay(text)
                 showAiSheet = false

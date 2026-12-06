@@ -68,9 +68,12 @@ import com.example.R
 import com.example.data.model.AiProvider
 import com.example.data.model.AiQuickAction
 import com.example.data.model.ProjectSnapshot
+import com.example.perf.ThermalPolicy
+import com.example.perf.ThermalScalingPolicy
 import com.example.ui.components.AiAssistantSheet
 import com.example.ui.components.StudioHairlineDivider
 import com.example.ui.components.StudioStatusPill
+import com.example.ui.components.ThermalNoticeBanner
 import com.example.ui.components.formatDurationShort
 import com.example.ui.components.rememberTactileInteraction
 import com.example.ui.components.tactilePressScale
@@ -87,6 +90,7 @@ fun ProjectsHubScreen(
     isImporting: Boolean,
     errorMessage: String?,
     aiUiState: AiAssistantUiState,
+    thermalPolicy: ThermalScalingPolicy = ThermalPolicy.NORMAL_POLICY,
     onCreateProjectFromUris: (List<Uri>) -> Unit,
     onOpenProject: (String) -> Unit,
     onDeleteProject: (String) -> Unit,
@@ -95,7 +99,9 @@ fun ProjectsHubScreen(
     onAiQuickAction: (AiQuickAction) -> Unit,
     onAiSendPrompt: () -> Unit,
     onSaveAiSettings: (AiProvider, String, String) -> Unit,
-    onClearAiKey: () -> Unit
+    onClearAiKey: () -> Unit,
+    onSignInWithGoogle: () -> Unit,
+    onSignOutGoogle: () -> Unit
 ) {
     var showAiSheet by remember { mutableStateOf(false) }
 
@@ -124,10 +130,19 @@ fun ProjectsHubScreen(
                     ),
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.headlineSmall
-                            )
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.app_name),
+                                    style = MaterialTheme.typography.headlineSmall
+                                )
+                                Text(
+                                    text = stringResource(R.string.app_full_name),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Spacer(Modifier.width(10.dp))
                             StudioStatusPill(
                                 label = "Local Studio",
@@ -173,6 +188,10 @@ fun ProjectsHubScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
+                    ThermalNoticeBanner(policy = thermalPolicy)
+                }
+
+                item {
                     Card(
                         shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -186,7 +205,7 @@ fun ProjectsHubScreen(
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.img_studio_empty_1796301679812),
-                                    contentDescription = "CutLite Dark Studio artwork",
+                                    contentDescription = "AS Editor Dark Studio artwork",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -334,6 +353,8 @@ fun ProjectsHubScreen(
             onSendPrompt = onAiSendPrompt,
             onSaveSettings = onSaveAiSettings,
             onClearApiKey = onClearAiKey,
+            onSignInWithGoogle = onSignInWithGoogle,
+            onSignOutGoogle = onSignOutGoogle,
             onDismiss = { showAiSheet = false }
         )
     }

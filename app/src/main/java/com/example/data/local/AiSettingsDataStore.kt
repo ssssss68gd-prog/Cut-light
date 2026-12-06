@@ -11,6 +11,7 @@ import com.example.data.model.AiSettings
 import com.example.data.model.ExportAspectRatio
 import com.example.data.model.ExportFps
 import com.example.data.model.ExportResolution
+import com.example.data.model.GoogleAccountProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -24,6 +25,8 @@ class AiSettingsDataStore(private val context: Context) {
         val PROVIDER = stringPreferencesKey("ai_provider")
         val API_KEY = stringPreferencesKey("ai_api_key")
         val MODEL_OVERRIDE = stringPreferencesKey("ai_model_override")
+        val GOOGLE_EMAIL = stringPreferencesKey("google_account_email")
+        val GOOGLE_DISPLAY_NAME = stringPreferencesKey("google_account_name")
         val EXPORT_RESOLUTION = stringPreferencesKey("export_resolution")
         val EXPORT_ASPECT_RATIO = stringPreferencesKey("export_aspect_ratio")
         val EXPORT_FPS = stringPreferencesKey("export_fps")
@@ -39,6 +42,16 @@ class AiSettingsDataStore(private val context: Context) {
             apiKey = decryptedKey,
             modelOverride = prefs[Keys.MODEL_OVERRIDE] ?: ""
         )
+    }
+
+    val googleAccount: Flow<GoogleAccountProfile?> = context.studioPrefsDataStore.data.map { prefs ->
+        val email = prefs[Keys.GOOGLE_EMAIL]?.let { ApiKeyCrypto.decrypt(it) }.orEmpty()
+        if (email.isBlank()) {
+            null
+        } else {
+            val name = prefs[Keys.GOOGLE_DISPLAY_NAME]?.let { ApiKeyCrypto.decrypt(it) }.orEmpty()
+            GoogleAccountProfile(email = email, displayName = name)
+        }
     }
 
     val defaultExportResolution: Flow<ExportResolution> = context.studioPrefsDataStore.data.map { prefs ->
@@ -70,6 +83,27 @@ class AiSettingsDataStore(private val context: Context) {
                 prefs[Keys.API_KEY] = encrypted
             }
             prefs[Keys.MODEL_OVERRIDE] = settings.modelOverride.trim()
+        }
+    }
+
+    suspend fun saveGoogleAccount(profile: GoogleAccountProfile) {
+        val email = profile.email.trim()
+        if (email.isEmpty()) return
+        val name = profile.displayName.trim()
+        context.studioPrefsDataStore.edit { prefs ->
+            prefs[Keys.GOOGLE_EMAIL] = ApiKeyCrypto.encrypt(email)
+            if (name.isEmpty()) {
+                prefs.remove(Keys.GOOGLE_DISPLAY_NAME)
+            } else {
+                prefs[Keys.GOOGLE_DISPLAY_NAME] = ApiKeyCrypto.encrypt(name)
+            }
+        }
+    }
+
+    suspend fun clearGoogleAccount() {
+        context.studioPrefsDataStore.edit { prefs ->
+            prefs.remove(Keys.GOOGLE_EMAIL)
+            prefs.remove(Keys.GOOGLE_DISPLAY_NAME)
         }
     }
 

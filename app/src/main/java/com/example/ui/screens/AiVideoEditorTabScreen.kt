@@ -64,14 +64,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.data.model.AiEngineChoice
+import androidx.compose.material.icons.filled.AccountCircle
 import com.example.data.model.AiProvider
 import com.example.data.model.AiQuickAction
 import com.example.data.model.AiSettings
 import com.example.data.model.AiStylePreset
+import com.example.perf.ThermalPolicy
+import com.example.perf.ThermalScalingPolicy
 import com.example.ui.components.AiAssistantSheet
 import com.example.ui.components.StudioHairlineDivider
 import com.example.ui.components.StudioStepBadge
+import com.example.ui.components.ThermalNoticeBanner
 import com.example.ui.components.formatDurationShort
 import com.example.ui.components.rememberTactileInteraction
 import com.example.ui.components.tactilePressScale
@@ -85,19 +88,21 @@ fun AiVideoEditorTabScreen(
     state: AiVideoEditorUiState,
     byokSettings: AiSettings,
     aiAssistantUiState: AiAssistantUiState,
+    thermalPolicy: ThermalScalingPolicy = ThermalPolicy.NORMAL_POLICY,
     onImportMedia: (List<Uri>) -> Unit,
     onClearMedia: () -> Unit,
     onTopicChange: (String) -> Unit,
     onScriptChange: (String) -> Unit,
     onSelectStyle: (AiStylePreset) -> Unit,
-    onSelectEngine: (AiEngineChoice) -> Unit,
     onGenerateDraft: () -> Unit,
     onOpenInVideoEditor: (String) -> Unit,
     onAiPromptChange: (String) -> Unit,
     onAiQuickAction: (AiQuickAction) -> Unit,
     onAiSendPrompt: () -> Unit,
     onSaveAiSettings: (AiProvider, String, String) -> Unit,
-    onClearAiKey: () -> Unit
+    onClearAiKey: () -> Unit,
+    onSignInWithGoogle: () -> Unit,
+    onSignOutGoogle: () -> Unit
 ) {
     var showByokSettings by remember { mutableStateOf(false) }
 
@@ -138,6 +143,8 @@ fun AiVideoEditorTabScreen(
                     Icon(Icons.Default.Key, contentDescription = "AI Key Settings", tint = MaterialTheme.colorScheme.primary)
                 }
             }
+
+            ThermalNoticeBanner(policy = thermalPolicy)
 
             // Step A: Upload Raw Video Clips & Photos
             val hasSourceMedia = state.sourceSnapshot?.clips?.isNotEmpty() == true
@@ -306,7 +313,8 @@ fun AiVideoEditorTabScreen(
                 }
             }
 
-            // Step C: AI Model Choice & Generate
+            // Step C: User-Owned AI Account & Key
+            val googleProfile = aiAssistantUiState.googleAccount
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -314,35 +322,61 @@ fun AiVideoEditorTabScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     StudioStepBadge(
                         stepNumber = 3,
-                        title = "Select AI Model",
-                        isCompleted = state.generatedEdit != null
+                        title = "Your AI Account & Key",
+                        isCompleted = byokSettings.isConfigured
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AiEngineChoice.entries.forEach { choice ->
-                            FilterChip(
-                                selected = state.engineChoice == choice,
-                                onClick = { onSelectEngine(choice) },
-                                label = {
-                                    Text(
-                                        if (choice == AiEngineChoice.BYOK_PROVIDER && byokSettings.isConfigured) {
-                                            "My Key (${byokSettings.provider.displayName})"
-                                        } else choice.label
-                                    )
+
+                    Text(
+                        text = "AI Video runs directly on your own API key (and optional Google account). AS Editor never uses developer quotas.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                if (googleProfile?.isSignedIn == true) {
+                                    showByokSettings = true
+                                } else {
+                                    onSignInWithGoogle()
+                                }
+                            },
+                            enabled = !aiAssistantUiState.isSigningInWithGoogle,
+                            modifier = Modifier
+                                .height(46.dp)
+                                .testTag("ai_video_google_button")
+                        ) {
+                            Icon(Icons.Default.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                when {
+                                    aiAssistantUiState.isSigningInWithGoogle -> "Connecting Google…"
+                                    googleProfile?.isSignedIn == true -> googleProfile.email
+                                    else -> "Sign in with Google"
                                 },
-                                modifier = Modifier.height(48.dp),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                                )
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
 
-                    if (state.engineChoice == AiEngineChoice.BYOK_PROVIDER && !byokSettings.isConfigured) {
-                        TextButton(onClick = { showByokSettings = true }) {
-                            Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                        OutlinedButton(
+                            onClick = { showByokSettings = true },
+                            modifier = Modifier
+                                .height(46.dp)
+                                .testTag("ai_video_key_button")
+                        ) {
+                            Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Enter Gemini / OpenAI / Claude / Grok Key")
+                            Text(
+                                if (byokSettings.isConfigured) {
+                                    "${byokSettings.provider.displayName} Key Ready"
+                                } else {
+                                    "Add Your API Key"
+                                }
+                            )
                         }
                     }
 
@@ -356,7 +390,13 @@ fun AiVideoEditorTabScreen(
 
                     val generateInteraction = rememberTactileInteraction()
                     Button(
-                        onClick = onGenerateDraft,
+                        onClick = {
+                            if (!byokSettings.isConfigured) {
+                                showByokSettings = true
+                            } else {
+                                onGenerateDraft()
+                            }
+                        },
                         enabled = !state.isGeneratingDraft && hasSourceMedia,
                         interactionSource = generateInteraction,
                         modifier = Modifier
@@ -376,7 +416,13 @@ fun AiVideoEditorTabScreen(
                         } else {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (state.generatedEdit == null) "Generate Draft Video" else "Regenerate Draft")
+                            Text(
+                                when {
+                                    !byokSettings.isConfigured -> "Connect API Key to Generate"
+                                    state.generatedEdit == null -> "Generate Draft Video"
+                                    else -> "Regenerate Draft"
+                                }
+                            )
                         }
                     }
                 }
@@ -495,6 +541,8 @@ fun AiVideoEditorTabScreen(
             onSendPrompt = onAiSendPrompt,
             onSaveSettings = onSaveAiSettings,
             onClearApiKey = onClearAiKey,
+            onSignInWithGoogle = onSignInWithGoogle,
+            onSignOutGoogle = onSignOutGoogle,
             onDismiss = { showByokSettings = false }
         )
     }

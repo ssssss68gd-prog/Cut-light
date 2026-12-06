@@ -1,11 +1,14 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AiResult
 import com.example.ai.MultiProviderAiClient
+import com.example.auth.GoogleSignInHelper
+import com.example.auth.GoogleSignInResult
 import com.example.data.local.AiSettingsDataStore
 import com.example.data.local.CutLiteDatabase
 import com.example.data.model.AiProvider
@@ -15,6 +18,7 @@ import com.example.data.model.EditorToolTab
 import com.example.data.model.ExportAspectRatio
 import com.example.data.model.ExportFps
 import com.example.data.model.ExportResolution
+import com.example.data.model.GoogleAccountProfile
 import com.example.data.model.ProjectSnapshot
 import com.example.data.model.TextOverlay
 import com.example.data.model.TimelineClip
@@ -22,6 +26,9 @@ import com.example.data.model.TransitionType
 import com.example.data.repository.ProjectRepository
 import com.example.media.ExportUiState
 import com.example.media.VideoExportManager
+import com.example.perf.ThermalAndLoadMonitor
+import com.example.perf.ThermalPolicy
+import com.example.perf.ThermalScalingPolicy
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +87,8 @@ class ProjectsViewModel(application: Application) : AndroidViewModel(application
 
 data class AiAssistantUiState(
     val settings: AiSettings = AiSettings(),
+    val googleAccount: GoogleAccountProfile? = null,
+    val isSigningInWithGoogle: Boolean = false,
     val promptInput: String = "",
     val isGenerating: Boolean = false,
     val generatedText: String = "",
@@ -95,6 +104,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     val settings: StateFlow<AiSettings> = dataStore.aiSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AiSettings())
 
+    val googleAccount: StateFlow<GoogleAccountProfile?> = dataStore.googleAccount
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     private val _uiState = MutableStateFlow(AiAssistantUiState())
     val uiState: StateFlow<AiAssistantUiState> = _uiState.asStateFlow()
 
@@ -106,6 +118,46 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             settings.collect { latest ->
                 _uiState.update { it.copy(settings = latest) }
             }
+        }
+        viewModelScope.launch {
+            googleAccount.collect { account ->
+                _uiState.update { it.copy(googleAccount = account) }
+            }
+        }
+    }
+
+    fun signInWithGoogle(activityContext: Context) {
+        if (_uiState.value.isSigningInWithGoogle) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSigningInWithGoogle = true, errorMessage = null) }
+            when (val res = GoogleSignInHelper.signIn(activityContext)) {
+                is GoogleSignInResult.Success -> {
+                    dataStore.saveGoogleAccount(res.profile)
+                    _uiState.update {
+                        it.copy(
+                            isSigningInWithGoogle = false,
+                            googleAccount = res.profile,
+                            errorMessage = null
+                        )
+                    }
+                }
+                is GoogleSignInResult.Cancelled -> {
+                    _uiState.update { it.copy(isSigningInWithGoogle = false) }
+                }
+                is GoogleSignInResult.Error -> {
+                    _uiState.update {
+                        it.copy(isSigningInWithGoogle = false, errorMessage = res.message)
+                    }
+                }
+            }
+        }
+    }
+
+    fun signOutGoogle() {
+        viewModelScope.launch {
+            GoogleSignInHelper.signOut(getApplication())
+            dataStore.clearGoogleAccount()
+            _uiState.update { it.copy(googleAccount = null, errorMessage = null) }
         }
     }
 
@@ -190,6 +242,7 @@ data class EditorUiState(
     val isImportingClips: Boolean = false,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    val thermalPolicy: ThermalScalingPolicy = ThermalPolicy.NORMAL_POLICY,
     val statusMessage: String? = null
 ) {
     val selectedClip: TimelineClip?
@@ -208,8 +261,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val repository = ProjectRepository(application, db.editorDao())
     private val settingsDataStore = AiSettingsDataStore(application)
     private val exportManager = VideoExportManager(application)
+    private val thermalMonitor = ThermalAndLoadMonitor.getInstance(application)
 
-    private val _uiState = MutableStateFlow(EditorUiState())
+    private val _uiState = MutableStateFlow(
+        EditorUiState(thermalPolicy = thermalMonitor.snapshot.value.policy)
+    )
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
 
     val exportState: StateFlow<ExportUiState> = exportManager.exportState
@@ -231,6 +287,23 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private var saveJob: Job? = null
     private var rebuildPlayerJob: Job? = null
     private var pendingSnapshotToSave: ProjectSnapshot? = null
+
+    init {
+        viewModelScope.launch {
+            thermalMonitor.snapshot.collect { snap ->
+                _uiState.update { current ->
+                    val effectsChanged = current.snapshot != null && (
+                        current.thermalPolicy.pauseVideoPreviewEnhance != snap.policy.pauseVideoPreviewEnhance ||
+                            current.thermalPolicy.pauseVideoPreviewColor != snap.policy.pauseVideoPreviewColor
+                        )
+                    current.copy(
+                        thermalPolicy = snap.policy,
+                        compositionVersion = if (effectsChanged) current.compositionVersion + 1 else current.compositionVersion
+                    )
+                }
+            }
+        }
+    }
 
     fun loadProject(projectId: String, forceReload: Boolean = false) {
         if (!forceReload && _uiState.value.snapshot?.project?.id == projectId) return
@@ -260,7 +333,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun closeProject() {
         rebuildPlayerJob?.cancel()
         flushPendingSaveAsync()
-        _uiState.update { EditorUiState() }
+        _uiState.update { EditorUiState(thermalPolicy = thermalMonitor.snapshot.value.policy) }
     }
 
     fun selectToolTab(tab: EditorToolTab) {
@@ -618,14 +691,28 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun startExport() {
         val snap = _uiState.value.snapshot ?: return
-        _uiState.update { it.copy(isPlaying = false) }
+        val policy = _uiState.value.thermalPolicy
+        val requestedRes = selectedExportResolution.value
+        val requestedFps = selectedExportFps.value
+        val effectiveRes = ThermalPolicy.clampResolution(requestedRes, policy.maxExportResolution)
+        val effectiveFps = ThermalPolicy.clampFps(requestedFps, policy.maxExportFps)
+        val wasCapped = effectiveRes != requestedRes || effectiveFps != requestedFps
+
+        _uiState.update {
+            it.copy(
+                isPlaying = false,
+                statusMessage = if (wasCapped) {
+                    "Export scaled to ${effectiveRes.label} ${effectiveFps.label} for thermal protection."
+                } else it.statusMessage
+            )
+        }
         exportManager.startExport(
             projectTitle = snap.project.title,
             clips = snap.clips,
             overlays = snap.overlays,
-            resolution = selectedExportResolution.value,
+            resolution = effectiveRes,
             aspectRatio = selectedExportAspectRatio.value,
-            fps = selectedExportFps.value
+            fps = effectiveFps
         )
     }
 
@@ -674,7 +761,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         scheduleSave(updated)
     }
 
-    private fun schedulePlayerRebuild(delayMs: Long = 140L) {
+    private fun schedulePlayerRebuild(
+        delayMs: Long = _uiState.value.thermalPolicy.videoPlayerRebuildDebounceMs
+    ) {
         rebuildPlayerJob?.cancel()
         rebuildPlayerJob = viewModelScope.launch {
             delay(delayMs)

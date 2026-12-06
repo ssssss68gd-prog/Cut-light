@@ -8,7 +8,6 @@ import com.example.ai.AiGeneratedEdit
 import com.example.ai.AiVideoSequencer
 import com.example.data.local.AiSettingsDataStore
 import com.example.data.local.CutLiteDatabase
-import com.example.data.model.AiEngineChoice
 import com.example.data.model.AiSettings
 import com.example.data.model.AiStylePreset
 import com.example.data.model.ProjectSnapshot
@@ -26,7 +25,6 @@ data class AiVideoEditorUiState(
     val topic: String = "",
     val scriptNotes: String = "",
     val stylePreset: AiStylePreset = AiStylePreset.FAST_SHORT,
-    val engineChoice: AiEngineChoice = AiEngineChoice.BUILTIN_GEMINI,
     val isImportingMedia: Boolean = false,
     val isGeneratingDraft: Boolean = false,
     val generatedEdit: AiGeneratedEdit? = null,
@@ -110,14 +108,16 @@ class AiVideoEditorViewModel(application: Application) : AndroidViewModel(applic
         _uiState.update { it.copy(stylePreset = preset) }
     }
 
-    fun selectEngineChoice(choice: AiEngineChoice) {
-        _uiState.update { it.copy(engineChoice = choice, errorMessage = null) }
-    }
-
     fun generateDraftVideo() {
         val base = _uiState.value.sourceSnapshot
         if (base == null || base.clips.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "Upload at least one video clip or photo in Step 1.") }
+            return
+        }
+        if (!aiSettings.value.isConfigured) {
+            _uiState.update {
+                it.copy(errorMessage = "Connect your own API key in AI Setup first. AS Editor never uses developer quotas.")
+            }
             return
         }
         val state = _uiState.value
@@ -128,7 +128,6 @@ class AiVideoEditorViewModel(application: Application) : AndroidViewModel(applic
                 topic = state.topic,
                 scriptNotes = state.scriptNotes,
                 stylePreset = state.stylePreset,
-                engineChoice = state.engineChoice,
                 byokSettings = aiSettings.value
             )
             result.onSuccess { generated ->

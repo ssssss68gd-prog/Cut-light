@@ -84,7 +84,7 @@ class VideoExportManager(private val context: Context) {
 
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
         pruneStaleCacheExports(exportDir)
-        val safeName = projectTitle.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "CutLite" }
+        val safeName = projectTitle.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "AS_Editor" }
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val tempFile = File(exportDir, "${safeName}_${resolution.label}_$timestamp.mp4")
         activeTempFile = tempFile
@@ -229,7 +229,7 @@ class VideoExportManager(private val context: Context) {
                     val values = ContentValues().apply {
                         put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
                         put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                        put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/CutLite")
+                        put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/AS Editor")
                         put(MediaStore.Video.Media.IS_PENDING, 1)
                     }
                     val resolver = context.contentResolver
@@ -243,11 +243,11 @@ class VideoExportManager(private val context: Context) {
                     values.clear()
                     values.put(MediaStore.Video.Media.IS_PENDING, 0)
                     resolver.update(uri, values, null, null)
-                    uri to "Movies/CutLite/$fileName"
+                    uri to "Movies/AS Editor/$fileName"
                 } else {
                     val moviesDir = File(
                         context.getExternalFilesDir(Environment.DIRECTORY_MOVIES),
-                        "CutLite"
+                        "AS Editor"
                     ).apply { mkdirs() }
                     val destFile = File(moviesDir, fileName)
                     tempFile.copyTo(destFile, overwrite = true)

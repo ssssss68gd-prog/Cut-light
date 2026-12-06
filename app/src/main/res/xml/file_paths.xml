@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="shared_exports" path="exports/" />
-    <external-files-path name="exported_pictures" path="Pictures/CutLite/" />
-    <external-files-path name="exported_movies" path="Movies/CutLite/" />
+    <external-files-path name="exported_pictures" path="Pictures/AS Editor/" />
+    <external-files-path name="exported_movies" path="Movies/AS Editor/" />
 </paths>

@@ -33,17 +33,22 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.ai.configureAppCheck
 import com.example.data.model.StudioTab
+import com.example.perf.ThermalAndLoadMonitor
 import com.example.ui.components.StudioHairlineDivider
 import com.example.ui.screens.AiVideoEditorTabScreen
 import com.example.ui.screens.PhotoEditorTabScreen
@@ -60,12 +65,33 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Configure Firebase App Check before setContent or ViewModels
-        configureAppCheck(this, intent)
-
         enableEdgeToEdge()
         setContent {
             CutLiteTheme {
+                val lifecycleOwner = LocalLifecycleOwner.current
+                val thermalMonitor = remember(applicationContext) {
+                    ThermalAndLoadMonitor.getInstance(applicationContext)
+                }
+                val thermalSnapshot by thermalMonitor.snapshot.collectAsStateWithLifecycle()
+
+                DisposableEffect(lifecycleOwner, thermalMonitor) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_RESUME -> thermalMonitor.setForegroundActive(true)
+                            Lifecycle.Event.ON_PAUSE -> thermalMonitor.setForegroundActive(false)
+                            else -> Unit
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        thermalMonitor.setForegroundActive(true)
+                    }
+                    onDispose {
+                        thermalMonitor.setForegroundActive(false)
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
+
                 val projectsViewModel: ProjectsViewModel = viewModel()
                 val editorViewModel: EditorViewModel = viewModel()
                 val photoViewModel: PhotoEditorViewModel = viewModel()
@@ -158,7 +184,9 @@ class MainActivity : ComponentActivity() {
                                             onAiQuickAction = { action -> aiViewModel.runQuickAction(action, contextSummary) },
                                             onAiSendPrompt = { aiViewModel.sendCustomPrompt(contextSummary) },
                                             onSaveAiSettings = aiViewModel::saveSettings,
-                                            onClearAiKey = aiViewModel::clearApiKey
+                                            onClearAiKey = aiViewModel::clearApiKey,
+                                            onSignInWithGoogle = { aiViewModel.signInWithGoogle(this@MainActivity) },
+                                            onSignOutGoogle = aiViewModel::signOutGoogle
                                         )
                                     } else {
                                         ProjectsHubScreen(
@@ -166,6 +194,7 @@ class MainActivity : ComponentActivity() {
                                             isImporting = isImporting,
                                             errorMessage = importError,
                                             aiUiState = aiAssistantState,
+                                            thermalPolicy = thermalSnapshot.policy,
                                             onCreateProjectFromUris = { uris ->
                                                 projectsViewModel.createProjectFromUris(uris) { id ->
                                                     openProjectInVideoTab(id, true)
@@ -180,7 +209,9 @@ class MainActivity : ComponentActivity() {
                                             onAiQuickAction = { action -> aiViewModel.runQuickAction(action, "") },
                                             onAiSendPrompt = { aiViewModel.sendCustomPrompt("") },
                                             onSaveAiSettings = aiViewModel::saveSettings,
-                                            onClearAiKey = aiViewModel::clearApiKey
+                                            onClearAiKey = aiViewModel::clearApiKey,
+                                            onSignInWithGoogle = { aiViewModel.signInWithGoogle(this@MainActivity) },
+                                            onSignOutGoogle = aiViewModel::signOutGoogle
                                         )
                                     }
                                 }
@@ -188,6 +219,7 @@ class MainActivity : ComponentActivity() {
                                 StudioTab.PHOTO -> {
                                     PhotoEditorTabScreen(
                                         state = photoState,
+                                        thermalPolicy = thermalSnapshot.policy,
                                         onPickPhoto = photoViewModel::loadPhoto,
                                         onSelectTab = photoViewModel::selectTab,
                                         onRotateLeft = photoViewModel::rotateLeft,
@@ -210,12 +242,12 @@ class MainActivity : ComponentActivity() {
                                         state = aiVideoState,
                                         byokSettings = aiAssistantState.settings,
                                         aiAssistantUiState = aiAssistantState,
+                                        thermalPolicy = thermalSnapshot.policy,
                                         onImportMedia = aiVideoViewModel::importRawMedia,
                                         onClearMedia = aiVideoViewModel::clearUploadedMedia,
                                         onTopicChange = aiVideoViewModel::updateTopic,
                                         onScriptChange = aiVideoViewModel::updateScriptNotes,
                                         onSelectStyle = aiVideoViewModel::selectStylePreset,
-                                        onSelectEngine = aiVideoViewModel::selectEngineChoice,
                                         onGenerateDraft = aiVideoViewModel::generateDraftVideo,
                                         onOpenInVideoEditor = { projectId ->
                                             openProjectInVideoTab(projectId, true)
@@ -224,7 +256,9 @@ class MainActivity : ComponentActivity() {
                                         onAiQuickAction = { action -> aiViewModel.runQuickAction(action, "") },
                                         onAiSendPrompt = { aiViewModel.sendCustomPrompt("") },
                                         onSaveAiSettings = aiViewModel::saveSettings,
-                                        onClearAiKey = aiViewModel::clearApiKey
+                                        onClearAiKey = aiViewModel::clearApiKey,
+                                        onSignInWithGoogle = { aiViewModel.signInWithGoogle(this@MainActivity) },
+                                        onSignOutGoogle = aiViewModel::signOutGoogle
                                     )
                                 }
                             }

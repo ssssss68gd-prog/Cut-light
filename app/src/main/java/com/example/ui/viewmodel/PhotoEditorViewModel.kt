@@ -5,6 +5,10 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.perf.PerformanceTier
+import com.example.perf.ThermalAndLoadMonitor
+import com.example.perf.ThermalPolicy
+import com.example.perf.ThermalScalingPolicy
 import com.example.photo.CleanupPatch
 import com.example.photo.PhotoCropAspect
 import com.example.photo.PhotoEditParams
@@ -39,12 +43,26 @@ data class PhotoEditorUiState(
 
 class PhotoEditorViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val thermalMonitor = ThermalAndLoadMonitor.getInstance(application)
     private val _uiState = MutableStateFlow(PhotoEditorUiState())
     val uiState: StateFlow<PhotoEditorUiState> = _uiState.asStateFlow()
 
+    private var currentThermalPolicy: ThermalScalingPolicy = thermalMonitor.snapshot.value.policy
     private var basePreviewBitmap: Bitmap? = null
     private var fastScrubBitmap: Bitmap? = null
     private var renderJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            thermalMonitor.snapshot.collect { snap ->
+                val prevTier = currentThermalPolicy.tier
+                currentThermalPolicy = snap.policy
+                if (prevTier != snap.policy.tier && basePreviewBitmap != null) {
+                    renderPreview(_uiState.value.params, immediate = true)
+                }
+            }
+        }
+    }
 
     fun loadPhoto(uri: Uri) {
         renderJob?.cancel()
@@ -59,16 +77,22 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
                     params = PhotoEditParams()
                 )
             }
-            val sampled = PhotoEditorEngine.loadSampledBitmap(getApplication(), uri, maxDimension = 1080)
+            val policy = currentThermalPolicy
+            val sampled = PhotoEditorEngine.loadSampledBitmap(
+                getApplication(),
+                uri,
+                maxDimension = policy.photoPreviewMaxPx
+            )
             if (sampled == null) {
                 _uiState.update {
                     it.copy(isProcessing = false, errorMessage = "Unable to decode the selected photo.")
                 }
                 return@launch
             }
+            val scrubTarget = policy.photoScrubMaxPx
             val maxSide = maxOf(sampled.width, sampled.height)
-            val scrub = if (maxSide > 640) {
-                val scale = 640f / maxSide.toFloat()
+            val scrub = if (maxSide > scrubTarget) {
+                val scale = scrubTarget.toFloat() / maxSide.toFloat()
                 Bitmap.createScaledBitmap(
                     sampled,
                     (sampled.width * scale).toInt().coerceAtLeast(1),
@@ -158,9 +182,14 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
     fun exportPhoto() {
         val uri = _uiState.value.sourceUri ?: return
         val params = _uiState.value.params
+        val exportMaxDim = when (currentThermalPolicy.tier) {
+            PerformanceTier.NORMAL -> 2560
+            PerformanceTier.WARM -> 1920
+            PerformanceTier.CRITICAL -> 1440
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isExporting = true, exportMessage = null, errorMessage = null) }
-            val fullSource = PhotoEditorEngine.loadSampledBitmap(getApplication(), uri, maxDimension = 2560)
+            val fullSource = PhotoEditorEngine.loadSampledBitmap(getApplication(), uri, maxDimension = exportMaxDim)
                 ?: basePreviewBitmap
             if (fullSource == null) {
                 _uiState.update {
@@ -168,7 +197,7 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
                 }
                 return@launch
             }
-            val rendered = PhotoEditorEngine.renderEditedBitmap(fullSource, params)
+            val rendered = PhotoEditorEngine.renderEditedBitmap(fullSource, params, pauseHeavyEffects = false)
             val saved = PhotoEditorEngine.saveBitmapToGallery(getApplication(), rendered)
             if (rendered != fullSource) rendered.recycle()
             if (fullSource != basePreviewBitmap) fullSource.recycle()
@@ -202,23 +231,42 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
     private fun renderPreview(params: PhotoEditParams, immediate: Boolean) {
         val fullBase = basePreviewBitmap ?: return
         val scrubBase = fastScrubBitmap ?: fullBase
+        val policy = currentThermalPolicy
+        val settleTarget = selectTargetBitmap(fullBase, scrubBase, policy.photoPreviewMaxPx)
+        val scrubTarget = selectTargetBitmap(fullBase, scrubBase, policy.photoScrubMaxPx)
+        val pauseHeavy = policy.pausePhotoHeavyEffects
+
         renderJob?.cancel()
         renderJob = viewModelScope.launch {
-            if (!immediate && scrubBase !== fullBase) {
+            if (!immediate && scrubTarget !== settleTarget) {
                 delay(45L)
                 _uiState.update { it.copy(isProcessing = true) }
-                val quickRendered = PhotoEditorEngine.renderEditedBitmap(scrubBase, params)
+                val quickRendered = PhotoEditorEngine.renderEditedBitmap(scrubTarget, params, pauseHeavyEffects = pauseHeavy)
                 _uiState.update { it.copy(previewBitmap = quickRendered) }
-                delay(180L)
-                val crispRendered = PhotoEditorEngine.renderEditedBitmap(fullBase, params)
+                delay(if (policy.tier == PerformanceTier.NORMAL) 180L else 260L)
+                val crispRendered = PhotoEditorEngine.renderEditedBitmap(settleTarget, params, pauseHeavyEffects = pauseHeavy)
                 _uiState.update { it.copy(previewBitmap = crispRendered, isProcessing = false) }
             } else {
-                if (!immediate) delay(60L)
+                if (!immediate) delay(if (policy.tier == PerformanceTier.NORMAL) 60L else 95L)
                 _uiState.update { it.copy(isProcessing = true) }
-                val rendered = PhotoEditorEngine.renderEditedBitmap(fullBase, params)
+                val rendered = PhotoEditorEngine.renderEditedBitmap(settleTarget, params, pauseHeavyEffects = pauseHeavy)
                 _uiState.update { it.copy(previewBitmap = rendered, isProcessing = false) }
             }
         }
+    }
+
+    private fun selectTargetBitmap(fullBase: Bitmap, scrubBase: Bitmap, maxAllowedPx: Int): Bitmap {
+        val maxFullSide = maxOf(fullBase.width, fullBase.height)
+        if (maxFullSide <= maxAllowedPx) return fullBase
+        val maxScrubSide = maxOf(scrubBase.width, scrubBase.height)
+        if (maxAllowedPx <= maxScrubSide + 32) return scrubBase
+        val scale = maxAllowedPx.toFloat() / maxFullSide.toFloat()
+        return Bitmap.createScaledBitmap(
+            fullBase,
+            (fullBase.width * scale).toInt().coerceAtLeast(1),
+            (fullBase.height * scale).toInt().coerceAtLeast(1),
+            true
+        )
     }
 
     override fun onCleared() {

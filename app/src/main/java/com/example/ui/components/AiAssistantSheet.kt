@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
@@ -79,6 +81,8 @@ fun AiAssistantSheet(
     onSendPrompt: () -> Unit,
     onSaveSettings: (AiProvider, String, String) -> Unit,
     onClearApiKey: () -> Unit,
+    onSignInWithGoogle: () -> Unit,
+    onSignOutGoogle: () -> Unit,
     onInsertAsOverlay: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -128,12 +132,12 @@ fun AiAssistantSheet(
                     )
                     Spacer(Modifier.width(8.dp))
                     Column {
-                        Text("Optional BYOK AI Assistant", style = MaterialTheme.typography.titleMedium)
+                        Text("Your AI Assistant & Key", style = MaterialTheme.typography.titleMedium)
                         Text(
                             text = if (uiState.settings.isConfigured) {
                                 "${uiState.settings.provider.displayName} · ${uiState.settings.activeModel}"
                             } else {
-                                "Offline editing works anytime · Add a key to enable AI"
+                                "Offline editing works anytime · Connect your own API key"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -159,7 +163,7 @@ fun AiAssistantSheet(
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Provider & Key") },
+                    text = { Text("Account & Key") },
                     modifier = Modifier.testTag("ai_tab_settings")
                 )
             }
@@ -183,12 +187,12 @@ fun AiAssistantSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "Bring Your Own API Key",
+                                text = "Use Your Own Account & API Key",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                text = "Choose Gemini, OpenAI, Claude, or Grok in Provider & Key to generate hooks, scripts, or captions. Basic video editing stays 100% offline.",
+                                text = "Connect your own Gemini, OpenAI, Claude, or xAI key in Account & Key (and optionally sign in with Google). AS Editor never uses developer quotas.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -198,7 +202,7 @@ fun AiAssistantSheet(
                             ) {
                                 Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Configure API Key")
+                                Text("Connect Key or Google")
                             }
                         }
                     }
@@ -333,7 +337,94 @@ fun AiAssistantSheet(
                     }
                 }
             } else {
-                Text("Select AI Provider", style = MaterialTheme.typography.titleSmall)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountCircle,
+                                    contentDescription = null,
+                                    tint = if (uiState.googleAccount?.isSignedIn == true) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = if (uiState.googleAccount?.isSignedIn == true) {
+                                            uiState.googleAccount.displayName.ifBlank { "Google Account Connected" }
+                                        } else {
+                                            "Google Account (Optional)"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = if (uiState.googleAccount?.isSignedIn == true) {
+                                            uiState.googleAccount.email
+                                        } else {
+                                            "Sign in with your Google account for local identity. AI calls still run on your own API key."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        if (uiState.googleAccount?.isSignedIn == true) {
+                            OutlinedButton(
+                                onClick = onSignOutGoogle,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .testTag("google_sign_out_button")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Sign Out of Google")
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onSignInWithGoogle,
+                                enabled = !uiState.isSigningInWithGoogle,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp)
+                                    .testTag("google_sign_in_button")
+                            ) {
+                                if (uiState.isSigningInWithGoogle) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Connecting Google…")
+                                } else {
+                                    Icon(Icons.Default.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Sign in with Google")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text("Select Your AI Provider", style = MaterialTheme.typography.titleSmall)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -386,14 +477,22 @@ fun AiAssistantSheet(
                 )
 
                 Text(
-                    text = "Stored locally on this device only. Requests go straight to your selected provider when you ask for suggestions.",
+                    text = "Encrypted with Android Keystore on this device and excluded from cloud backups. Requests go directly to your chosen provider using your quota.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                if (uiState.errorMessage != null) {
+                    Text(
+                        text = uiState.errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
                 if (uiState.settingsSavedBanner) {
                     Text(
-                        text = "Provider settings saved locally.",
+                        text = "Encrypted provider settings saved locally.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.tertiary
                     )

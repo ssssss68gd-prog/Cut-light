@@ -84,10 +84,15 @@ import com.example.ui.viewmodel.PhotoEditorUiState
 import com.example.ui.viewmodel.PhotoToolTab
 import java.util.Locale
 
+import com.example.perf.ThermalPolicy
+import com.example.perf.ThermalScalingPolicy
+import com.example.ui.components.ThermalNoticeBanner
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PhotoEditorTabScreen(
     state: PhotoEditorUiState,
+    thermalPolicy: ThermalScalingPolicy = ThermalPolicy.NORMAL_POLICY,
     onPickPhoto: (android.net.Uri) -> Unit,
     onSelectTab: (PhotoToolTab) -> Unit,
     onRotateLeft: () -> Unit,
@@ -167,6 +172,11 @@ fun PhotoEditorTabScreen(
             }
         }
         StudioHairlineDivider()
+
+        ThermalNoticeBanner(
+            policy = thermalPolicy,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
 
         if (state.previewBitmap == null) {
             Box(

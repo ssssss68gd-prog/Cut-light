@@ -168,7 +168,8 @@ object PhotoEditorEngine {
 
     suspend fun renderEditedBitmap(
         source: Bitmap,
-        params: PhotoEditParams
+        params: PhotoEditParams,
+        pauseHeavyEffects: Boolean = false
     ): Bitmap = withContext(Dispatchers.Default) {
         var working = applyTransformAndCrop(source, params)
 
@@ -178,7 +179,7 @@ object PhotoEditorEngine {
             working = patched
         }
 
-        if (params.autoLightingBalance) {
+        if (!pauseHeavyEffects && params.autoLightingBalance) {
             val balanced = applyAutoLightingBalance(working)
             if (balanced !== working && working !== source) working.recycle()
             working = balanced
@@ -190,13 +191,13 @@ object PhotoEditorEngine {
             working = colorGraded
         }
 
-        if (params.denoise > 0.02f) {
+        if (!pauseHeavyEffects && params.denoise > 0.02f) {
             val denoised = applyDenoiseFilter(working, params.denoise)
             if (denoised !== working && working !== source) working.recycle()
             working = denoised
         }
 
-        if (params.sharpness > 0.02f) {
+        if (!pauseHeavyEffects && params.sharpness > 0.02f) {
             val sharpened = applySharpenFilter(working, params.sharpness)
             if (sharpened !== working && working !== source) working.recycle()
             working = sharpened
@@ -222,12 +223,12 @@ object PhotoEditorEngine {
     ): Pair<Uri, String>? = withContext(Dispatchers.IO) {
         runCatching {
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val fileName = "CutLite_Photo_$timestamp.jpg"
+            val fileName = "ASEditor_Photo_$timestamp.jpg"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                     put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/CutLite")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/AS Editor")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
                 val resolver = context.contentResolver
@@ -239,11 +240,11 @@ object PhotoEditorEngine {
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
-                uri to "Pictures/CutLite/$fileName"
+                uri to "Pictures/AS Editor/$fileName"
             } else {
                 val dir = File(
                     context.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
-                    "CutLite"
+                    "AS Editor"
                 ).apply { mkdirs() }
                 val dest = File(dir, fileName)
                 FileOutputStream(dest).use { out ->
